@@ -1,0 +1,61 @@
+import { uid } from "./format";
+
+export function buildLines(cart, menu, combos, notes = {}) {
+  const lines = [];
+  for (const [key, qty] of Object.entries(cart || {})) {
+    if (!qty) continue;
+    const t = key[0], id = key.slice(2);
+    if (t === "i") {
+      const it = menu.find((m) => m.id === id);
+      if (!it) continue;
+      lines.push({ id: uid(), kind: "item", menuId: id, name: it.name, price: it.price, qty, station: it.station, status: it.station === "caja" ? "delivered" : "queued", note: notes[key] || "" });
+    } else {
+      const c = combos.find((x) => x.id === id);
+      if (!c) continue;
+      lines.push({ id: uid(), kind: "combo", menuId: null, name: c.name, price: c.price, qty, station: null, status: "delivered" });
+      for (const comp of c.items) {
+        const it = menu.find((m) => m.id === comp.menu);
+        if (!it) continue;
+        lines.push({ id: uid(), kind: "part", menuId: it.id, name: it.name, price: 0, qty: comp.qty * qty, station: it.station, status: it.station === "caja" ? "delivered" : "queued", combo: c.name, note: notes[key] || "" });
+      }
+    }
+  }
+  return lines;
+}
+
+export const usageOf = (lines, menu) => {
+  const u = {};
+  for (const l of lines) {
+    if (l.kind === "combo") continue;
+    const it = menu.find((m) => m.id === l.menuId);
+    if (!it) continue;
+    for (const r of it.recipe) u[r.ing] = (u[r.ing] || 0) + r.qty * l.qty;
+  }
+  return u;
+};
+
+export const deduct = (ings, usage) => ings.map((g) => (usage[g.id] ? { ...g, stock: Math.max(0, +(g.stock - usage[g.id]).toFixed(3)) } : g));
+
+export function canAdd(key, cart, s) {
+  const a = usageOf(buildLines(cart, s.menu, s.combos), s.menu);
+  const b = usageOf(buildLines({ ...cart, [key]: (cart[key] || 0) + 1 }, s.menu, s.combos), s.menu);
+  return Object.keys(b).every((id) => {
+    const g = s.ingredients.find((x) => x.id === id);
+    return b[id] - (a[id] || 0) <= 1e-9 || (g && b[id] <= g.stock + 1e-9);
+  });
+}
+
+export const unitsLeft = (item, ings) => {
+  if (!item.recipe.length) return Infinity;
+  return Math.min(...item.recipe.map((r) => { const g = ings.find((x) => x.id === r.ing); return g ? Math.floor((g.stock + 1e-9) / r.qty) : 0; }));
+};
+
+export const itemCost = (item, ings) => (item ? item.recipe.reduce((sum, r) => { const g = ings.find((x) => x.id === r.ing); return sum + (g ? g.cost * r.qty : 0); }, 0) : 0);
+
+export const orderTotal = (o) => o.lines.reduce((s, l) => s + l.price * l.qty, 0);
+
+export const mainOf = (s, n) => (s.joins || {})[n] || n;
+export const groupOf = (s, main) => [main, ...Object.keys(s.joins || {}).filter((k) => s.joins[k] === main).map(Number)].sort((a, b) => a - b);
+export const orderLabel = (o) => (o.source === "caja" ? `Caja #${o.no}` : o.group && o.group.length > 1 ? `Mesas ${o.group.join("+")}` : `Mesa ${o.table}`);
+
+/* ---------- historial de ejemplo (para que los reportes se vean reales) ---------- */

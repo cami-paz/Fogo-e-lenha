@@ -1,0 +1,136 @@
+import { uid } from "./format";
+import { guardAdmins } from "./constants";
+import { buildLines, usageOf, deduct, groupOf } from "./logic";
+import { seedState } from "./seed";
+
+export function reducer(s, a) {
+  switch (a.type) {
+    case "LOAD": return a.state;
+    case "RESET": {
+      const seed = seedState();
+      const joins = Object.fromEntries(Object.entries(seed.joins).filter(([k, v]) => s.tables.includes(+k) && s.tables.includes(v)));
+      const orders = seed.orders.filter((o) => o.source !== "mesa" || o.status !== "open" || s.tables.includes(o.table));
+      return { ...seed, orders, joins, users: s.users, roles: s.roles, tables: s.tables, settings: s.settings };
+    }
+    case "CART_ADD": return { ...s, carts: { ...s.carts, [a.cart]: { ...(s.carts[a.cart] || {}), [a.key]: ((s.carts[a.cart] || {})[a.key] || 0) + 1 } } };
+    case "CART_DEC": {
+      const c = { ...(s.carts[a.cart] || {}) };
+      if (!c[a.key]) return s;
+      if (c[a.key] <= 1) delete c[a.key]; else c[a.key] -= 1;
+      return { ...s, carts: { ...s.carts, [a.cart]: c } };
+    }
+    case "CART_CLEAR": return { ...s, carts: { ...s.carts, [a.cart]: {} } };
+    case "SEND_TABLE": {
+      a = { ...a, table: (s.joins || {})[a.table] || a.table };
+      const cartKey = "mesa:" + a.table;
+      const lines = buildLines(s.carts[cartKey], s.menu, s.combos, s.notes[cartKey]);
+      if (!lines.length) return s;
+      const ts = Date.now();
+      lines.forEach((l) => (l.at = ts));
+      const open = s.orders.find((o) => o.source === "mesa" && o.table === a.table && o.status === "open");
+      let orders = s.orders, nextNo = s.nextNo;
+      if (open) orders = orders.map((o) => (o === open ? { ...o, lines: [...o.lines, ...lines], billRequested: false, group: groupOf(s, a.table), ...(a.guests ? { guests: a.guests } : {}) } : o));
+      else orders = [...orders, { id: uid(), no: nextNo++, source: "mesa", table: a.table, waiter: a.waiter, createdAt: ts, status: "open", billRequested: false, guests: a.guests || 0, group: groupOf(s, a.table), lines }];
+      return { ...s, orders, nextNo, ingredients: deduct(s.ingredients, usageOf(lines, s.menu)), carts: { ...s.carts, [cartKey]: {} }, notes: { ...s.notes, [cartKey]: {} } };
+    }
+    case "LINE_SET":
+      return { ...s, orders: s.orders.map((o) => (o.lines.some((l) => l.station === a.station && l.menuId === a.menuId && l.status === a.from)
+        ? { ...o, lines: o.lines.map((l) => (l.station === a.station && l.menuId === a.menuId && l.status === a.from ? { ...l, status: a.to, [a.to + "At"]: Date.now() } : l)) } : o)) };
+    case "LINE_DELIVER":
+      return { ...s, orders: s.orders.map((o) => (o.lines.some((l) => l.id === a.lineId) ? { ...o, lines: o.lines.map((l) => (l.id === a.lineId ? { ...l, status: "delivered", deliveredAt: Date.now() } : l)) } : o)) };
+    case "BILL_REQUEST": return { ...s, orders: s.orders.map((o) => (o.id === a.orderId ? { ...o, billRequested: true } : o)) };
+    case "PAY": {
+      const po = s.orders.find((o) => o.id === a.orderId);
+      const joins = Object.fromEntries(Object.entries(s.joins || {}).filter(([, v]) => !po || v !== po.table)); // al pagar, las mesas unidas se liberan
+      return { ...s, joins, orders: s.orders.map((o) => (o.id === a.orderId ? { ...o, status: "paid", payMethod: a.method, tip: a.tip || 0, paidAt: Date.now() } : o)) };
+    }
+    case "JOIN": {
+      const main = a.main;
+      const others = [...new Set(a.others)].filter((n) => n !== main && s.tables.includes(n) && !(s.joins || {})[n]);
+      if (!others.length || (s.joins || {})[main]) return s;
+      const joins = { ...(s.joins || {}) };
+      for (const n of others) { for (const k of Object.keys(joins)) if (joins[k] === n) joins[k] = main; joins[n] = main; }
+      let orders = [...s.orders];
+      const isOpen = (t) => (o) => o.source === "mesa" && o.table === t && o.status === "open";
+      const carts = { ...s.carts }, notes = { ...s.notes };
+      for (const n of others) {
+        const oo = orders.find(isOpen(n));
+        if (oo) {
+          const mo = orders.find(isOpen(main));
+          orders = mo
+            ? orders.filter((o) => o !== oo).map((o) => (o === mo ? { ...mo, lines: [...mo.lines, ...oo.lines], billRequested: mo.billRequested || oo.billRequested, createdAt: Math.min(mo.createdAt, oo.createdAt), guests: (mo.guests || 0) + (oo.guests || 0) } : o))
+            : orders.map((o) => (o === oo ? { ...oo, table: main } : o));
+        }
+        const c = carts["mesa:" + n];
+        if (c) { const mc = { ...(carts["mesa:" + main] || {}) }; for (const [k, v] of Object.entries(c)) mc[k] = (mc[k] || 0) + v; carts["mesa:" + main] = mc; }
+        delete carts["mesa:" + n]; delete notes["mesa:" + n];
+      }
+      const group = groupOf({ joins }, main);
+      orders = orders.map((o) => (isOpen(main)(o) ? { ...o, group } : o));
+      return { ...s, joins, orders, carts, notes };
+    }
+    case "UNJOIN": {
+      const joins = { ...(s.joins || {}) };
+      const main = joins[a.n] || a.n;
+      if (joins[a.n]) delete joins[a.n]; else for (const k of Object.keys(joins)) if (joins[k] === a.n) delete joins[k];
+      const group = groupOf({ joins }, main);
+      return { ...s, joins, orders: s.orders.map((o) => (o.source === "mesa" && o.table === main && o.status === "open" ? { ...o, group } : o)) };
+    }
+    case "NUDGE": // "apurar": el garzón avisa a cocina/bar que ese ítem corre prisa
+      return { ...s, orders: s.orders.map((o) => (o.id === a.orderId ? { ...o, lines: o.lines.map((l) => (l.menuId === a.menuId && (l.status === "queued" || l.status === "preparing") ? { ...l, nudgeAt: Date.now() } : l)) } : o)) };
+    case "CAJA_SALE": {
+      const lines = buildLines(s.carts.caja, s.menu, s.combos);
+      if (!lines.length) return s;
+      const ts = Date.now();
+      lines.forEach((l) => (l.at = ts));
+      const o = { id: uid(), no: s.nextNo, source: "caja", table: null, waiter: a.cashier, createdAt: ts, status: "paid", payMethod: a.method, paidAt: ts, tip: 0, lines };
+      return { ...s, orders: [...s.orders, o], nextNo: s.nextNo + 1, ingredients: deduct(s.ingredients, usageOf(lines, s.menu)), carts: { ...s.carts, caja: {} } };
+    }
+    case "MENU_UPDATE": return { ...s, menu: s.menu.map((m) => (m.id === a.id ? { ...m, ...a.patch } : m)) };
+    case "MENU_ADD": return { ...s, menu: [...s.menu, a.item] };
+    case "COMBO_UPDATE": return { ...s, combos: s.combos.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
+    case "COMBO_ADD": return { ...s, combos: [...s.combos, a.combo] };
+    case "ING_ADJUST": return { ...s, ingredients: s.ingredients.map((g) => (g.id === a.id ? { ...g, stock: Math.max(0, +(g.stock + a.delta).toFixed(3)) } : g)) };
+    case "ING_BUY": return { ...s, ingredients: s.ingredients.map((g) => (g.id === a.id ? { ...g, stock: +(g.stock + a.qty).toFixed(3), cost: a.cost > 0 ? a.cost : g.cost } : g)) };
+    case "ING_UPDATE": return { ...s, ingredients: s.ingredients.map((g) => (g.id === a.id ? { ...g, ...a.patch } : g)) };
+    case "ING_ADD": return { ...s, ingredients: [...s.ingredients, a.ing] };
+    case "EXP_ADD": return { ...s, expenses: [a.exp, ...s.expenses] };
+    case "EXP_DEL": return { ...s, expenses: s.expenses.filter((e) => e.id !== a.id) };
+    case "USER_ADD": {
+      if (s.users.some((u) => u.username === a.user.username)) return s;
+      return guardAdmins(s, { ...s, users: [...s.users, a.user] });
+    }
+    case "USER_UPDATE": {
+      if (a.patch.username && s.users.some((u) => u.username === a.patch.username && u.id !== a.id)) return s;
+      return guardAdmins(s, { ...s, users: s.users.map((u) => (u.id === a.id ? { ...u, ...a.patch } : u)) });
+    }
+    case "USER_DEL": return guardAdmins(s, { ...s, users: s.users.filter((u) => u.id !== a.id) });
+    case "USER_LOGIN": return { ...s, users: s.users.map((u) => (u.id === a.id ? { ...u, lastLogin: Date.now() } : u)) };
+    case "ROLE_ADD": return { ...s, roles: { ...s.roles, [a.id]: a.role } };
+    case "ROLE_UPDATE": {
+      if (!s.roles[a.id] || s.roles[a.id].locked) return s;
+      return { ...s, roles: { ...s.roles, [a.id]: { ...s.roles[a.id], ...a.patch } } };
+    }
+    case "ROLE_DEL": {
+      if (!s.roles[a.id] || s.roles[a.id].locked || s.users.some((u) => u.roleId === a.id)) return s;
+      const roles = { ...s.roles };
+      delete roles[a.id];
+      return { ...s, roles };
+    }
+    case "CART_NOTE": {
+      const m = { ...(s.notes[a.cart] || {}) };
+      if (a.text) m[a.key] = a.text; else delete m[a.key];
+      return { ...s, notes: { ...s.notes, [a.cart]: m } };
+    }
+    case "TABLE_ADD": return { ...s, tables: [...s.tables, Math.max(0, ...s.tables) + 1] };
+    case "TABLE_DEL": {
+      if (s.orders.some((o) => o.source === "mesa" && o.table === a.n && o.status === "open")) return s;
+      if ((s.joins || {})[a.n] || Object.values(s.joins || {}).includes(a.n)) return s;
+      return { ...s, tables: s.tables.filter((x) => x !== a.n) };
+    }
+    case "SETTINGS": return { ...s, settings: { ...s.settings, ...a.patch } };
+    default: return s;
+  }
+}
+
+/* ---------- reportes ---------- */
