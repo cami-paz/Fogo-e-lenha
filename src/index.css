@@ -8,4 +8,11 @@
   button { touch-action: manipulation; }
   .font-display { letter-spacing: -0.01em; }
 }
-@media print { aside, .no-print { display: none !important; } }
+/* Comprobante: al imprimir solo sale el ticket (papel 80 mm o cualquier impresora) */
+#print-root { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 3mm; }
+  #root { display: none !important; }
+  #print-root { display: block !important; }
+  body { background: #fff; }
+}

@@ -3,10 +3,11 @@ import { uid, cx } from "../lib/format";
 import { ASSIGNABLE, DEVICES, shortView } from "../lib/constants";
 import { inp, btn, btnP, btnG, card, Modal, Field, Title, Confirm } from "../ui/kit";
 
-export function Permisos({ s, d }) {
+export function Permisos({ s, d, me }) {
   const [m, setM] = useState(null);
   const [reset, setReset] = useState(false);
-  const roles = Object.entries(s.roles);
+  const meOwner = !!(me && (s.roles[me.roleId] || {}).owner);
+  const roles = Object.entries(s.roles).filter(([, r]) => meOwner || !r.owner);
   const nUsers = (rid) => s.users.filter((u) => u.roleId === rid).length;
   const toggle = (rid, v) => {
     const r = s.roles[rid];
@@ -49,7 +50,7 @@ export function Permisos({ s, d }) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-stone-500 mt-3">“Usuarios” y “Roles y permisos” son exclusivas del super administrador y no se pueden asignar a otros roles.</p>
+      <p className="text-xs text-stone-500 mt-3">“Usuarios” y “Roles y permisos” son exclusivas del administrador y la propietaria. Los módulos apagados en el Panel de propietaria no se pueden activar desde aquí.</p>
 
       {m && (
         <Modal title={m.id ? "Editar rol" : "Nuevo rol"} onClose={() => setM(null)}>

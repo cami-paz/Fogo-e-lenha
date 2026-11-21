@@ -37,6 +37,7 @@ export const usageOf = (lines, menu) => {
 export const deduct = (ings, usage) => ings.map((g) => (usage[g.id] ? { ...g, stock: Math.max(0, +(g.stock - usage[g.id]).toFixed(3)) } : g));
 
 export function canAdd(key, cart, s) {
+  if (!invOn(s)) return true; // inventario apagado: el stock no bloquea ventas
   const a = usageOf(buildLines(cart, s.menu, s.combos), s.menu);
   const b = usageOf(buildLines({ ...cart, [key]: (cart[key] || 0) + 1 }, s.menu, s.combos), s.menu);
   return Object.keys(b).every((id) => {
@@ -54,6 +55,9 @@ export const itemCost = (item, ings) => (item ? item.recipe.reduce((sum, r) => {
 
 export const orderTotal = (o) => o.lines.reduce((s, l) => s + l.price * l.qty, 0);
 
+export const zoneOf = (s, n) => (s.zones || []).find((z) => z.id === (s.tableZones || {})[n]) || (s.zones || [])[0] || { id: "rest", name: "Restaurante", kitchen: "k1" };
+export const kitchenOf = (s, n) => zoneOf(s, n).kitchen;
+export const invOn = (s) => !s.settings || !s.settings.modules || s.settings.modules.inventario !== false;
 export const mainOf = (s, n) => (s.joins || {})[n] || n;
 export const groupOf = (s, main) => [main, ...Object.keys(s.joins || {}).filter((k) => s.joins[k] === main).map(Number)].sort((a, b) => a - b);
 export const orderLabel = (o) => (o.source === "caja" ? `Caja #${o.no}` : o.group && o.group.length > 1 ? `Mesas ${o.group.join("+")}` : `Mesa ${o.table}`);

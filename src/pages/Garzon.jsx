@@ -2,14 +2,42 @@ import { useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useToast } from "../ui/Toast";
-import { Confirm, Icon, Modal, Stepper } from "../ui/kit";
+import { Confirm, Icon, Modal, PayButtons, Stepper } from "../ui/kit";
+import { ReceiptModal } from "../components/Receipt";
 import { ago, cx, money } from "../lib/format";
-import { buildLines, canAdd, groupOf, mainOf, orderLabel, orderTotal, unitsLeft } from "../lib/logic";
+import { buildLines, canAdd, groupOf, invOn, mainOf, orderLabel, orderTotal, unitsLeft, zoneOf } from "../lib/logic";
 
 const openOf = (s, t) => s.orders.find((o) => o.source === "mesa" && o.table === t && o.status === "open");
 const pending = (o) => o.lines.filter((l) => l.kind !== "combo" && l.status !== "delivered");
 const readyOf = (o) => pending(o).filter((l) => l.status === "ready");
 const STAT = { queued: "En cola", preparing: "Preparando", ready: "¡Listo!" };
+
+/* ---------- cuenta: cualquier garzón puede ver el total y registrar el pago ---------- */
+function CuentaModal({ order, label, onClose, onPaid }) {
+  const { d } = useStore();
+  const [tip, setTip] = useState(false);
+  const [split, setSplit] = useState(1);
+  const tot = orderTotal(order), tipAmt = tip ? Math.round(tot * 0.1) : 0, pay = tot + tipAmt;
+  const und = pending(order).length;
+  return (
+    <Modal title={`Cuenta · ${label}`} onClose={onClose}>
+      <p className="text-center text-xs font-bold uppercase tracking-wide text-stone-500">Total a cobrar</p>
+      <p className="text-center font-display text-5xl font-semibold mt-1">{money(pay)}</p>
+      {tip && <p className="text-center text-sm text-stone-500">{money(tot)} + propina {money(tipAmt)}</p>}
+      <ul className="text-sm text-stone-700 my-4 border-y border-stone-100 py-2 max-h-48 overflow-y-auto">
+        {order.lines.filter((l) => l.price > 0).map((l) => <li key={l.id} className="flex justify-between gap-2 py-0.5"><span>{l.unit === "kg" ? `${l.name} ${l.qty} kg` : `${l.qty}× ${l.name}`}</span><span>{money(l.price * l.qty)}</span></li>)}
+      </ul>
+      <label className="flex items-center gap-2 text-sm mb-3"><input type="checkbox" className="h-4 w-4 accent-orange-500" checked={tip} onChange={(e) => setTip(e.target.checked)} />Propina sugerida 10% ({money(Math.round(tot * 0.1))})</label>
+      <div className="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 mb-3">
+        <span className="text-sm font-semibold">Dividir entre{split > 1 && <span className="font-normal text-stone-500"> · {money(Math.ceil(pay / split))} c/u</span>}</span>
+        <Stepper qty={split} onDec={() => setSplit(Math.max(1, split - 1))} onInc={() => setSplit(split + 1)} />
+      </div>
+      {und > 0 && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1.5 mb-3">⚠ Quedan {und} ítem(s) sin entregar</p>}
+      <p className="text-xs text-stone-500 mb-2">Escribe este monto en la máquina de tarjetas o cobra en efectivo, y registra el medio de pago:</p>
+      <PayButtons onPay={(m) => { d({ type: "PAY", orderId: order.id, method: m, tip: tipAmt }); onPaid(order.id); }} />
+    </Modal>
+  );
+}
 
 /* ---------- layout con barra inferior ---------- */
 export function GarzonLayout() {
@@ -101,11 +129,18 @@ export function Mesas() {
           ))}
         </div>
       )}
-      <div className="grid grid-cols-3 gap-3">
-        {(joinMode ? items : list).map(({ n, o, main }) => (
-          <TableToken key={n} n={n} o={o} main={main} group={groupOf(s, n)} joinMode={joinMode} picked={sel.includes(n)} onPick={() => toggle(n)} />
-        ))}
-      </div>
+      {s.zones.map((z) => {
+        const zl = (joinMode ? items : list).filter((it) => zoneOf(s, it.n).id === z.id);
+        if (!zl.length) return null;
+        return (
+          <section key={z.id} className="mb-5">
+            {s.zones.length > 1 && <h2 className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">{z.name}</h2>}
+            <div className="grid grid-cols-3 gap-3">
+              {zl.map(({ n, o, main }) => <TableToken key={n} n={n} o={o} main={main} group={groupOf(s, n)} joinMode={joinMode} picked={sel.includes(n)} onPick={() => toggle(n)} />)}
+            </div>
+          </section>
+        );
+      })}
       {!joinMode && list.length === 0 && <p className="text-center text-sm text-stone-400 py-10">Sin mesas en este filtro.</p>}
       {!joinMode && (
         <>
@@ -178,6 +213,8 @@ export function Mesa() {
   const [review, setReview] = useState(false);
   const [dup, setDup] = useState(null);
   const [unjoin, setUnjoin] = useState(false);
+  const [cuenta, setCuenta] = useState(false);
+  const [paidId, setPaidId] = useState(null);
   const [guests, setGuests] = useState(null);
   const loc = useLocation();
 
@@ -199,7 +236,7 @@ export function Mesa() {
   const term = q.trim().toLowerCase();
   const all = [
     ...s.combos.filter((c) => c.channels.includes("mesa")).map((c) => ({ cat: "Combos", key: "k:" + c.id, name: c.name, price: c.price, active: c.active, sub: c.items.map((x) => `${x.qty}× ${(s.menu.find((m) => m.id === x.menu) || {}).name}`).join(" + ") })),
-    ...s.menu.filter((m) => m.channels.includes("mesa")).map((m) => ({ cat: m.category, key: "i:" + m.id, name: m.name, price: m.price, active: m.active, left: unitsLeft(m, s.ingredients) })),
+    ...s.menu.filter((m) => m.channels.includes("mesa")).map((m) => ({ cat: m.category, key: "i:" + m.id, name: m.name, price: m.price, active: m.active, left: invOn(s) ? unitsLeft(m, s.ingredients) : undefined })),
   ];
   const rows = term ? all.filter((x) => x.name.toLowerCase().includes(term)) : all.filter((x) => x.cat === cur);
   const cLines = buildLines(cart, s.menu, s.combos);
@@ -231,7 +268,7 @@ export function Mesa() {
         <button onClick={() => nav("/mesas")} aria-label="Volver a mesas" className="h-9 w-9 grid place-items-center rounded-full hover:bg-white/10"><Icon n="chevL" /></button>
         <div className="flex-1 min-w-0">
           <h1 className="font-display text-xl font-semibold leading-none">{gLabel}</h1>
-          <p className="text-[11px] text-stone-400 mt-0.5">{status}</p>
+          <p className="text-[11px] text-stone-400 mt-0.5">{status} · {zoneOf(s, n).name}</p>
         </div>
         <span className="font-display font-semibold">{order ? money(orderTotal(order)) : ""}</span>
       </div>
@@ -243,6 +280,21 @@ export function Mesa() {
           : <Link to={`/mesas?juntar=${n}`} className="text-xs font-semibold rounded-full border border-stone-300 bg-white px-3 py-1.5">+ Juntar con otra mesa</Link>}
         {order && order.guests > 0 && <span className="text-xs font-semibold rounded-full bg-white border border-stone-200 px-3 py-1.5 text-stone-600">{order.guests} comensales</span>}
       </div>
+
+      {order && (
+        <div className="px-4 pt-3">
+          <div className={cx("rounded-2xl p-3 flex items-center justify-between gap-3", order.billRequested ? "bg-violet-600 text-white" : "bg-white border border-stone-200")}>
+            <div>
+              <p className={cx("text-xs font-bold uppercase tracking-wide", order.billRequested ? "text-violet-100" : "text-stone-500")}>{order.billRequested ? "Cuenta pedida" : "Cuenta"}</p>
+              <p className="font-display text-2xl font-semibold leading-tight">{money(orderTotal(order))}</p>
+            </div>
+            <div className="flex gap-2">
+              {!order.billRequested && <button onClick={() => { d({ type: "BILL_REQUEST", orderId: order.id }); toast(`Cuenta pedida · ${gLabel}`); }} className="rounded-xl px-3 py-2.5 text-sm font-semibold bg-violet-100 text-violet-700">Pedir cuenta</button>}
+              <button onClick={() => setCuenta(true)} className={cx("rounded-xl px-4 py-2.5 text-sm font-bold", order.billRequested ? "bg-white text-violet-700" : "bg-orange-500 text-white")}>Cobrar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {ready.length > 0 && (
         <div className="m-4 mb-0 rounded-2xl bg-emerald-600 text-white p-3">
@@ -263,9 +315,6 @@ export function Mesa() {
         <div className="p-4 pb-0">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-bold uppercase tracking-wide text-stone-500">En preparación</p>
-            <button disabled={order.billRequested} onClick={() => { d({ type: "BILL_REQUEST", orderId: order.id }); toast(`Cuenta pedida · Mesa ${n}`); }} className="text-xs font-semibold rounded-full px-3 py-1.5 bg-violet-100 text-violet-700 disabled:bg-stone-200 disabled:text-stone-500">
-              {order.billRequested ? "Cuenta pedida ✓" : "Pedir cuenta"}
-            </button>
           </div>
           {wip.length === 0 && <p className="text-sm text-stone-400">Nada en preparación.</p>}
           <div className="flex flex-col gap-2">
@@ -331,6 +380,8 @@ export function Mesa() {
         </div>
       )}
 
+      {cuenta && order && <CuentaModal order={order} label={gLabel} onClose={() => setCuenta(false)} onPaid={(id) => { setCuenta(false); setPaidId(id); toast("Pago finalizado"); }} />}
+      {paidId && <ReceiptModal orderId={paidId} onClose={() => { setPaidId(null); nav("/mesas"); }} />}
       {dup && (
         <Modal title="¿Pedido nuevo o recordatorio?" onClose={() => setDup(null)}>
           <p className="text-sm text-stone-700 mb-4">{gLabel} pidió <b>{dup.hit.name}</b> hace {ago(dup.hit.at)}{dup.hit.status === "ready" ? " y ya está listo para llevar." : ` (${STAT[dup.hit.status].toLowerCase()}).`} ¿El cliente quiere otro o está preguntando por el anterior?</p>

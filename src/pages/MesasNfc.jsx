@@ -3,7 +3,8 @@ import QRCode from "qrcode";
 import { useStore } from "../lib/store";
 import { useToast } from "../ui/Toast";
 import { Icon, Modal, Title, btn, btnG, btnP, card, inp, Confirm } from "../ui/kit";
-import { cx } from "../lib/format";
+import { cx, uid } from "../lib/format";
+import { zoneOf } from "../lib/logic";
 import { defaultBase, isLocalBase, nfcSupported, normalizeBase, tableUrl, writeTag } from "../lib/nfc";
 
 function QrModal({ n, url, onClose }) {
@@ -28,6 +29,7 @@ export default function MesasNfc() {
   const [qr, setQr] = useState(null);
   const [del, setDel] = useState(null);
   const [writing, setWriting] = useState(null);
+  const [newZone, setNewZone] = useState("");
   const url = (n) => tableUrl(base, n);
   const local = isLocalBase(base);
   const hasOpen = (n) => s.orders.some((o) => o.source === "mesa" && o.table === n && o.status === "open");
@@ -58,25 +60,66 @@ export default function MesasNfc() {
         )}
       </div>
 
+      <div className={cx(card, "p-4 mb-4")}>
+        <p className="text-sm font-semibold mb-1">Zonas y cocinas</p>
+        <p className="text-xs text-stone-500 mb-3">Cada zona manda sus pedidos a una cocina. Ej.: Restaurante y Terraza → Cocina restaurante; Gelatería → Cocina gelatería.</p>
+        <div className="flex flex-col gap-2 mb-3">
+          {s.kitchens.map((k) => (
+            <input key={k.id} className={inp} value={k.name} aria-label="Nombre de cocina" onChange={(e) => d({ type: "KITCHENS_SET", kitchens: s.kitchens.map((x) => (x.id === k.id ? { ...x, name: e.target.value } : x)) })} />
+          ))}
+          <button className={cx(btnG, "self-start")} onClick={() => d({ type: "KITCHENS_SET", kitchens: [...s.kitchens, { id: "k" + uid(), name: `Cocina ${s.kitchens.length + 1}` }] })}>+ Cocina</button>
+        </div>
+        <div className="flex flex-col gap-2">
+          {s.zones.map((z) => (
+            <div key={z.id} className="flex gap-2 items-center">
+              <input className={inp} value={z.name} aria-label="Nombre de zona" onChange={(e) => d({ type: "ZONES_SET", zones: s.zones.map((x) => (x.id === z.id ? { ...x, name: e.target.value } : x)) })} />
+              <select className={inp + " !w-auto"} value={z.kitchen} aria-label={`Cocina de ${z.name}`} onChange={(e) => d({ type: "ZONES_SET", zones: s.zones.map((x) => (x.id === z.id ? { ...x, kitchen: e.target.value } : x)) })}>
+                {s.kitchens.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+              </select>
+              <button className={cx(btnG, "!px-3 text-red-600")} aria-label={`Eliminar zona ${z.name}`} onClick={() => (s.tables.some((n) => zoneOf(s, n).id === z.id) || s.zones.length < 2 ? toast("La zona tiene mesas: muévelas antes", "err") : d({ type: "ZONES_SET", zones: s.zones.filter((x) => x.id !== z.id) }))}>×</button>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <input className={inp} placeholder="Nueva zona (ej. Salón VIP)" value={newZone} onChange={(e) => setNewZone(e.target.value)} />
+            <button className={btnG} onClick={() => { if (!newZone.trim()) return; d({ type: "ZONES_SET", zones: [...s.zones, { id: "z" + uid(), name: newZone.trim(), kitchen: s.kitchens[0].id }] }); setNewZone(""); }}>+ Zona</button>
+          </div>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between mb-2">
         <p className="text-sm font-semibold">{s.tables.length} mesas</p>
-        <button className={btnG} onClick={() => d({ type: "TABLE_ADD" })}>+ Agregar mesa</button>
+        <button className={btnG} onClick={() => d({ type: "TABLE_ADD", zone: s.zones[0].id })}>+ Agregar mesa</button>
       </div>
-      <div className="flex flex-col gap-2">
-        {s.tables.map((n) => (
-          <div key={n} className={cx(card, "p-3 flex items-center gap-3 flex-wrap")}>
-            <span className="h-11 w-11 rounded-xl bg-stone-900 text-white grid place-items-center font-display text-lg font-semibold shrink-0">{n}</span>
-            <p className="flex-1 min-w-[10rem] text-xs text-stone-500 break-all select-all">{url(n)}</p>
-            <div className="flex gap-1.5 flex-wrap">
-              <button className={cx(btnG, "!px-3")} onClick={() => copy(url(n))}>Copiar</button>
-              <button className={cx(btnG, "!px-3")} onClick={() => setQr(n)}>QR</button>
-              <a className={cx(btnG, "!px-3")} href={url(n)} target="_blank" rel="noreferrer">Probar</a>
-              {nfcSupported() && <button className={cx(btn, "!px-3 bg-stone-900 text-white")} disabled={writing === n} onClick={() => write(n)}>{writing === n ? "Acerca la etiqueta…" : "Grabar NFC"}</button>}
-              <button className={cx(btnG, "!px-3 text-red-600")} onClick={() => (hasOpen(n) ? toast(`Mesa ${n} tiene un pedido abierto`, "err") : setDel(n))} aria-label={`Eliminar mesa ${n}`}>×</button>
+      {s.zones.map((z) => {
+        const zt = s.tables.filter((n) => zoneOf(s, n).id === z.id);
+        if (!zt.length) return null;
+        const kn = (s.kitchens.find((k) => k.id === z.kitchen) || {}).name;
+        return (
+          <section key={z.id} className="mb-4">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">{z.name} <span className="font-medium normal-case tracking-normal text-stone-400">→ {kn}</span></h2>
+            <div className="flex flex-col gap-2">
+              {zt.map((n) => (
+                <div key={n} className={cx(card, "p-3 flex items-center gap-3 flex-wrap")}>
+                  <span className="h-11 w-11 rounded-xl bg-stone-900 text-white grid place-items-center font-display text-lg font-semibold shrink-0">{n}</span>
+                  <div className="flex-1 min-w-[10rem]">
+                    <p className="text-xs text-stone-500 break-all select-all">{url(n)}</p>
+                    <select className="mt-1 text-xs rounded-lg border border-stone-200 bg-white px-2 py-1" value={z.id} aria-label={`Zona de la mesa ${n}`} onChange={(e) => d({ type: "TABLE_ZONE", n, zone: e.target.value })}>
+                      {s.zones.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex gap-1.5 flex-wrap">
+                    <button className={cx(btnG, "!px-3")} onClick={() => copy(url(n))}>Copiar</button>
+                    <button className={cx(btnG, "!px-3")} onClick={() => setQr(n)}>QR</button>
+                    <a className={cx(btnG, "!px-3")} href={url(n)} target="_blank" rel="noreferrer">Probar</a>
+                    {nfcSupported() && <button className={cx(btn, "!px-3 bg-stone-900 text-white")} disabled={writing === n} onClick={() => write(n)}>{writing === n ? "Acerca la etiqueta…" : "Grabar NFC"}</button>}
+                    <button className={cx(btnG, "!px-3 text-red-600")} onClick={() => (hasOpen(n) ? toast(`Mesa ${n} tiene un pedido abierto`, "err") : setDel(n))} aria-label={`Eliminar mesa ${n}`}>×</button>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-        ))}
-      </div>
+          </section>
+        );
+      })}
 
       <div className={cx(card, "p-4 mt-5")}>
         <p className="font-display text-lg font-semibold mb-2">Cómo grabar las etiquetas</p>

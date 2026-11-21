@@ -1,5 +1,5 @@
 import { uid, DAY, startOfDay, dateStr } from "./format";
-import { SEED_ROLES, SEED_USERS, PAY, DEFAULT_TABLES } from "./constants";
+import { SEED_ROLES, SEED_USERS, PAY, DEFAULT_TABLES, DEFAULT_ZONES, DEFAULT_KITCHENS, DEFAULT_TABLE_ZONES, DEFAULT_BUFFET } from "./constants";
 import { buildLines } from "./logic";
 
 export const ING = [
@@ -105,14 +105,14 @@ function liveOrders(menu, combos) {
     return { id: uid(), no, source: "mesa", table, waiter: "Ana", createdAt: ts, status: "open", billRequested: false, guests, lines, ...extra };
   };
   return [
-    mk(1996, 2, 2, 5, [["i:m_lomo", 1, "preparing"], ["i:m_papas", 1, "queued"]]),
-    mk(1997, 4, 3, 11, [["i:m_cerveza", 2, "ready", 1], ["i:m_burger", 1, "preparing"], ["i:m_empanada", 3, "delivered", 8]]),
-    mk(1998, 7, 8, 16, [["i:m_lomo", 2, "preparing"], ["i:m_salmon", 2, "queued"], ["i:m_jugo", 4, "ready", 2], ["i:m_empanada", 4, "delivered", 12]], { group: [7, 8, 9] }),
-    mk(1999, 10, 2, 54, [["i:m_burger", 2, "delivered", 40], ["i:m_cerveza", 2, "delivered", 44], ["i:m_tiramisu", 2, "delivered", 20]], { billRequested: true }),
+    mk(1996, 2, 2, 5, [["i:m_lomo", 1, "preparing"], ["i:m_papas", 1, "queued"]], { kitchen: "k1" }),
+    mk(1997, 4, 3, 11, [["i:m_cerveza", 2, "ready", 1], ["i:m_burger", 1, "preparing"], ["i:m_empanada", 3, "delivered", 8]], { kitchen: "k1" }),
+    mk(1998, 7, 8, 16, [["i:m_lomo", 2, "preparing"], ["i:m_salmon", 2, "queued"], ["i:m_jugo", 4, "ready", 2], ["i:m_empanada", 4, "delivered", 12]], { group: [7, 8, 9], kitchen: "k1" }),
+    mk(1999, 10, 2, 54, [["i:m_burger", 2, "delivered", 40], ["i:m_cerveza", 2, "delivered", 44], ["i:m_tiramisu", 2, "delivered", 20]], { billRequested: true, kitchen: "k2" }),
   ];
 }
 export function seedState() {
-  return { ingredients: ING, menu: MENU, combos: COMBOS, orders: [...seedOrders(MENU, COMBOS), ...liveOrders(MENU, COMBOS)], joins: { 8: 7, 9: 7 }, expenses: makeExpenses(), carts: {}, nextNo: 2000, roles: SEED_ROLES, users: SEED_USERS, tables: DEFAULT_TABLES, notes: {}, settings: {} };
+  return { ingredients: ING, menu: MENU, combos: COMBOS, orders: [...seedOrders(MENU, COMBOS), ...liveOrders(MENU, COMBOS)], joins: { 8: 7, 9: 7 }, expenses: makeExpenses(), carts: {}, nextNo: 2000, roles: SEED_ROLES, users: SEED_USERS, tables: DEFAULT_TABLES, zones: DEFAULT_ZONES, kitchens: DEFAULT_KITCHENS, tableZones: DEFAULT_TABLE_ZONES, notes: {}, settings: { buffet: DEFAULT_BUFFET } };
 }
 
 /* ---------- reducer ---------- */

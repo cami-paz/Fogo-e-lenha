@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useToast } from "../ui/Toast";
-import { cx, money, startOfDay, ago } from "../lib/format";
-import { PAY } from "../lib/constants";
+import { cx, money, startOfDay, ago, uid, num } from "../lib/format";
+import { ReceiptModal } from "../components/Receipt";
+import { PAY, moduleOn } from "../lib/constants";
 import { buildLines, canAdd, orderTotal, orderLabel } from "../lib/logic";
-import { inp, card, Field, Title, Stepper, PayButtons } from "../ui/kit";
+import { inp, card, Field, Title, Stepper, PayButtons, NumInput } from "../ui/kit";
 
-export function OrderCard({ o, d }) {
+export function OrderCard({ o, d, onPaid }) {
   const toast = useToast();
   const [tip, setTip] = useState(false);
   const tot = orderTotal(o), tipAmt = tip ? Math.round(tot * 0.1) : 0;
@@ -24,15 +25,23 @@ export function OrderCard({ o, d }) {
       </ul>
       {undelivered > 0 && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1 mb-2">⚠ Quedan {undelivered} ítem(s) sin entregar</p>}
       <label className="flex items-center gap-2 text-sm mb-3"><input type="checkbox" checked={tip} onChange={(e) => setTip(e.target.checked)} />Propina sugerida 10% ({money(Math.round(tot * 0.1))})</label>
-      <PayButtons onPay={(m) => { d({ type: "PAY", orderId: o.id, method: m, tip: tipAmt }); toast(`${orderLabel(o)} cobrada · ${money(tot)} · ${m}`); }} />
+      <PayButtons onPay={(m) => { d({ type: "PAY", orderId: o.id, method: m, tip: tipAmt }); toast("Pago finalizado"); onPaid && onPaid(o.id); }} />
     </div>
   );
 }
 
-export function Caja({ s, d, session }) {
+export function Caja({ s, d, session, me }) {
   const toast = useToast();
   const [tab, setTab] = useState("venta");
   const [given, setGiven] = useState("");
+  const [receipt, setReceipt] = useState(null);
+  const [gross, setGross] = useState("");
+  const [tare, setTare] = useState("");
+  const canEditBuffet = !!(me && s.roles[me.roleId] && s.roles[me.roleId].locked); // administrador y propietaria
+  const buffetOn = moduleOn(s.settings.modules, "buffet");
+  const pricePerKg = (s.settings.buffet || {}).pricePerKg || 0;
+  const kg = Math.max(0, (parseFloat(String(gross).replace(",", ".")) || 0) - (parseFloat(String(tare).replace(",", ".")) || 0));
+  const buffetTotal = Math.round(kg * pricePerKg);
   const cart = s.carts.caja || {};
   const lines = buildLines(cart, s.menu, s.combos);
   const total = lines.reduce((a, l) => a + l.price * l.qty, 0);
@@ -49,7 +58,7 @@ export function Caja({ s, d, session }) {
     <div>
       <Title sub="Venta de mostrador y cobro de cuentas">Caja</Title>
       <div className="flex gap-2 mb-5 overflow-x-auto">
-        {[["venta", "Venta rápida"], ["cuentas", `Cuentas de mesas (${open.length})`], ["cierre", "Cierre del día"]].map(([k, l]) => (
+        {[["venta", "Venta rápida"], ...(buffetOn ? [["buffet", "Buffet por peso"]] : []), ["cuentas", `Cuentas de mesas (${open.length})`], ["cierre", "Cierre del día"]].map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={cx("px-4 py-2 rounded-full text-sm font-semibold shrink-0", tab === k ? "bg-stone-900 text-white" : "bg-white border border-stone-200 text-stone-600")}>{l}</button>
         ))}
       </div>
@@ -86,7 +95,31 @@ export function Caja({ s, d, session }) {
             <div className="flex justify-between border-t border-stone-200 pt-3 mb-3"><span className="font-semibold">Total</span><span className="font-display text-3xl font-semibold">{money(total)}</span></div>
             <Field label="Paga con (efectivo)"><input className={inp} type="number" inputMode="numeric" value={given} onChange={(e) => setGiven(e.target.value)} placeholder="Ej: 5000" /></Field>
             {given !== "" && total > 0 && <p className={cx("text-sm font-semibold mt-1 mb-2", change >= 0 ? "text-emerald-700" : "text-red-600")}>{change >= 0 ? `Vuelto: ${money(change)}` : `Faltan ${money(-change)}`}</p>}
-            <div className="mt-3"><PayButtons disabled={!total} onPay={(m) => { d({ type: "CAJA_SALE", method: m, cashier: session.name }); toast(`Venta registrada · ${money(total)} · ${m}`); setGiven(""); }} /></div>
+            <div className="mt-3"><PayButtons disabled={!total} onPay={(m) => { const id = uid(); d({ type: "CAJA_SALE", id, method: m, cashier: session.name }); toast("Pago finalizado"); setReceipt(id); setGiven(""); }} /></div>
+          </div>
+        </div>
+      )}
+
+      {tab === "buffet" && buffetOn && (
+        <div className="max-w-md">
+          <div className={cx(card, "p-5")}>
+            <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Precio por kilo</p>
+            <p className="font-display text-3xl font-semibold mb-4">{money(pricePerKg)}<span className="text-base text-stone-400"> / kg</span></p>
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <Field label="Peso en balanza (kg)"><input className={inp} inputMode="decimal" placeholder="0,000" value={gross} onChange={(e) => setGross(e.target.value)} /></Field>
+              <Field label="Peso del plato (kg)"><input className={inp} inputMode="decimal" placeholder="0,000" value={tare} onChange={(e) => setTare(e.target.value)} /></Field>
+            </div>
+            <div className="rounded-xl bg-stone-900 text-white p-4 mb-4 text-center">
+              <p className="text-xs text-stone-400">{num(kg, 3)} kg × {money(pricePerKg)}</p>
+              <p className="font-display text-4xl font-semibold">{money(buffetTotal)}</p>
+            </div>
+            <PayButtons disabled={!(buffetTotal > 0)} onPay={(m) => { const id = uid(); d({ type: "BUFFET_SALE", id, kg, price: pricePerKg, method: m, cashier: session.name }); toast("Pago finalizado"); setReceipt(id); setGross(""); setTare(""); }} />
+            {canEditBuffet && (
+              <div className="mt-4 pt-4 border-t border-stone-100">
+                <Field label="Cambiar precio por kilo"><NumInput value={pricePerKg} onCommit={(n) => d({ type: "SETTINGS", patch: { buffet: { ...(s.settings.buffet || {}), pricePerKg: Math.max(0, Math.round(n)) } } })} /></Field>
+              </div>
+            )}
+            <p className="text-[11px] text-stone-400 mt-3">Por ahora el peso se escribe a mano. La conexión directa con la balanza se agrega cuando sepamos su modelo.</p>
           </div>
         </div>
       )}
@@ -94,10 +127,11 @@ export function Caja({ s, d, session }) {
       {tab === "cuentas" && (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
           {open.length === 0 && <p className="text-stone-400">No hay mesas con cuenta abierta.</p>}
-          {open.map((o) => <OrderCard key={o.id} o={o} d={d} />)}
+          {open.map((o) => <OrderCard key={o.id} o={o} d={d} onPaid={setReceipt} />)}
         </div>
       )}
 
+      {receipt && <ReceiptModal orderId={receipt} onClose={() => setReceipt(null)} />}
       {tab === "cierre" && (
         <div className="max-w-xl">
           <div className="grid grid-cols-3 gap-3 mb-4">

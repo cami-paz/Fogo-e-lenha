@@ -29,6 +29,7 @@ export const ICONS = {
   volumeOff: "M11 5L6 9H2v6h4l5 4V5z|M22 9l-6 6|M16 9l6 6",
   plus: "M12 5v14|M5 12h14",
   download: "M12 3v12|M7 10l5 5 5-5|M5 21h14",
+  shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z|M9 12l2 2 4-4",
   alert: "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z|M12 9v4|M12 17h.01",
   key: "M21 2l-2 2|M11.4 11.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z|M15.5 7.5l3 3L22 7l-3-3",
 };
@@ -49,8 +50,8 @@ export const btnG = btn + " bg-white border border-stone-300 hover:bg-stone-50 t
 
 export const card = "bg-white rounded-2xl border border-stone-200 shadow-sm";
 
-export const Switch = ({ on, onChange }) => (
-  <button onClick={onChange} role="switch" aria-checked={on} className={cx("relative h-7 w-12 rounded-full transition shrink-0", on ? "bg-emerald-500" : "bg-stone-300")}>
+export const Switch = ({ on, onChange, label }) => (
+  <button onClick={onChange} role="switch" aria-label={label} aria-checked={on} className={cx("relative h-7 w-12 rounded-full transition shrink-0", on ? "bg-emerald-500" : "bg-stone-300")}>
     <span className={cx("absolute top-1 h-5 w-5 rounded-full bg-white transition-all", on ? "left-6" : "left-1")} />
   </button>
 );

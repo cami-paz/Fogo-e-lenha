@@ -37,13 +37,14 @@ function NoViews() {
 }
 
 export function Guard({ view, children }) {
-  const { views } = useStore();
+  const { s, views } = useStore();
   if (views.includes(view)) return children;
+  const off = s.settings.modules && s.settings.modules[view] === false;
   return (
     <div className="max-w-sm mx-auto text-center py-16 px-4">
       <div className="mx-auto h-14 w-14 rounded-2xl bg-stone-200 grid place-items-center mb-4"><Icon n="key" className="w-6 h-6 text-stone-500" /></div>
       <p className="font-display text-xl font-semibold">No tienes acceso a esta vista</p>
-      <p className="text-sm text-stone-500 mt-1 mb-5">Pídele al administrador que te la asigne.</p>
+      <p className="text-sm text-stone-500 mt-1 mb-5">{off ? "Este módulo está desactivado para tu negocio." : "Pídele al administrador que te la asigne."}</p>
       <Link to="/" className="inline-block rounded-xl px-4 py-2.5 text-sm font-semibold bg-stone-900 text-white">Ir a mi inicio</Link>
     </div>
   );

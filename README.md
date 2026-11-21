@@ -4,7 +4,7 @@ Sistema de operación para restaurantes: **garzones (móvil), cocina, bar, caja,
 React 18 + Vite + Tailwind + React Router. Los datos de esta versión demo viven en el navegador (localStorage).
 
 ## Entrar
-Usuario `admin` · PIN `1234` (super administrador). Otras cuentas demo en el login ("Ver cuentas de demostración"): ana/1111 (garzón), cocina/3333, bar/4444, caja/5555, bodega/6666.
+**Propietaria:** `cami` · PIN `9999` (cámbialo en Usuarios). **Administrador:** `admin` · `1234`. Otras cuentas demo en el login ("Ver cuentas de demostración"): ana/1111 (garzón), cocina/3333, bar/4444, caja/5555, bodega/6666.
 
 ## Instalar como app (celular y computador)
 Es una **PWA**: una vez publicada en una dirección https, se instala desde el navegador y funciona también sin internet.
@@ -16,6 +16,10 @@ Es una **PWA**: una vez publicada en una dirección https, se instala desde el n
 - **Mesas**: estado en vivo (libre, ocupada, listo, cuenta), filtros y **juntar mesas** (varias mesas = un menú, un pedido y una cuenta; al pagar se separan solas).
 - **Pedido**: comensales, notas por plato, alerta de **duplicado** ("¿nuevo o recordatorio?") con botón **⚡ Apurar** que avisa a cocina/bar.
 - **Cocina y bar**: lotes por producto, colores por tiempo de espera, notas y avisos de apurar.
+- **Cuenta y pago**: cualquier garzón abre la mesa, ve el total, cobra y termina en **"Pago finalizado"** con comprobante imprimible (80 mm). Propina y dividir cuenta.
+- **Zonas y cocinas**: restaurante, terraza y gelatería; cada zona va a su cocina (restaurante+terraza → Cocina restaurante, gelatería → Cocina gelatería). Se configura en `#/mesas-nfc`.
+- **Buffet por peso**: peso × precio por kilo (con tara); el precio lo edita la administración. El peso se digita (la balanza directa queda para la siguiente etapa).
+- **Panel de propietaria** (`#/propietario`): activa o apaga módulos (p. ej. Inventario) para el administrador. Solo la propietaria lo ve.
 - **Caja**: venta rápida, cobro de cuentas, cierre del día. **Reportes**: ventas, utilidad, ticket por comensal, tiempos de cocina/bar, rotación de mesa.
 - **Usuarios, roles y permisos por vista**, **menú y recetas**, **combos**, **inventario**, **gastos y sueldos**.
 
@@ -26,7 +30,8 @@ Es una **PWA**: una vez publicada en una dirección https, se instala desde el n
 | `#/cocina` · `#/bar` · `#/caja` · `#/inventario` | Operación |
 | `#/reportes` · `#/gastos` · `#/menu` · `#/combos` | Gestión |
 | `#/mesas-nfc` | Links, QR y grabado de etiquetas NFC |
-| `#/usuarios` · `#/roles` | Solo super administrador |
+| `#/usuarios` · `#/roles` | Administrador |
+| `#/propietario` | Solo propietaria |
 
 ## NFC: abrir directo la mesa
 Cada mesa tiene un link: `https://TU-DOMINIO/#/mesa/5`. Se graba en una etiqueta NFC (NTAG213/215).
@@ -51,3 +56,6 @@ npm run build    # genera dist/
 ## Límites de la versión demo
 - **Datos por dispositivo:** garzón y cocina en aparatos distintos **no** se sincronizan todavía (sí entre pestañas del mismo aparato). Para usarlo de verdad en un local falta el siguiente paso: una base de datos en tiempo real (p. ej. Supabase), con modo sin conexión.
 - Los PIN se guardan en el navegador: es solo demo, no es seguridad real.
+
+- **Impresora y balanza:** hoy se imprime con el diálogo del navegador (ticket 80 mm); conexión directa a la impresora térmica y a la balanza queda para la siguiente etapa. Pendiente también: mapa de mesas y menú por zona.
+- **Aviso de Android "Play Protect":** puede aparecer al instalar la PWA desde Chrome; usa *Añadir a pantalla de inicio* / *Crear acceso directo*.

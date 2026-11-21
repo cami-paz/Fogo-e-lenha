@@ -14,6 +14,7 @@ import { MenuAdmin } from "./pages/MenuAdmin";
 import { Reportes } from "./pages/Reportes";
 import { Permisos } from "./pages/Roles";
 import { Usuarios } from "./pages/Usuarios";
+import { Propietario } from "./pages/Propietario";
 
 // adaptador: las páginas de gestión reciben el estado como props
 function W({ C, view, ...extra }) {
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="menu" element={<W C={MenuAdmin} view="menu" />} />
               <Route path="combos" element={<W C={CombosAdmin} view="combos" />} />
               <Route path="mesas-nfc" element={<G view="mesas"><MesasNfc /></G>} />
+              <Route path="propietario" element={<W C={Propietario} view="propietario" />} />
               <Route path="usuarios" element={<W C={Usuarios} view="usuarios" />} />
               <Route path="roles" element={<W C={Permisos} view="permisos" />} />
               <Route path="*" element={<NotFound />} />

@@ -25,7 +25,7 @@ export default function Login() {
     const u = s.users.find((x) => x.username === username.trim().toLowerCase());
     if (!u || u.pin !== pin.trim()) return setErr("Usuario o PIN incorrecto.");
     if (!u.active) return setErr("Tu usuario está desactivado. Habla con el administrador.");
-    const v = userViews(u, s.roles);
+    const v = userViews(u, s.roles, s.settings.modules);
     if (v.length === 0) return setErr("Tu usuario no tiene vistas asignadas. Habla con el administrador.");
     login(u, remember);
     nav(next || VIEWS[homeOf(v)].path, { replace: true });

@@ -4,10 +4,10 @@ import { Icon } from "../ui/kit";
 import { cx, minsSince, ago } from "../lib/format";
 import { orderLabel } from "../lib/logic";
 
-function groupLines(orders, station, status) {
+function groupLines(orders, station, status, kitchen, dk) {
   const m = new Map();
   for (const o of orders) for (const l of o.lines) {
-    if (l.station !== station || l.status !== status || !l.menuId) continue;
+    if (l.station !== station || l.status !== status || !l.menuId || (o.kitchen || dk) !== kitchen) continue;
     let g = m.get(l.menuId);
     if (!g) { g = { menuId: l.menuId, name: l.name, qty: 0, refs: [], oldest: l.at || o.createdAt, nudged: false }; m.set(l.menuId, g); }
     g.qty += l.qty;
@@ -34,32 +34,47 @@ const COLS = [
 export default function Station({ station }) {
   const { s, d } = useStore();
   const title = station === "cocina" ? "Cocina" : "Bar";
+  const dk = (s.kitchens[0] || {}).id;
+  // cada tablet se queda en su cocina (se recuerda en el dispositivo)
+  const [kid, setKid] = useState(() => { try { const k = localStorage.getItem("cf-kitchen"); return s.kitchens.some((x) => x.id === k) ? k : dk; } catch (e) { return dk; } });
+  const kitchen = s.kitchens.find((x) => x.id === kid) || s.kitchens[0];
+  const pickKitchen = (id) => { setKid(id); try { localStorage.setItem("cf-kitchen", id); } catch (e) { /* ok */ } };
+  const activeIn = (k) => ["queued", "preparing", "ready"].reduce((a, st) => a + groupLines(s.orders, station, st, k, dk).length, 0);
   const [tab, setTab] = useState("queued");
   const [sound, setSound] = useState(() => { try { return localStorage.getItem("cf-beep") === "1"; } catch (e) { return false; } });
-  const queued = groupLines(s.orders, station, "queued").reduce((a, g) => a + g.refs.length, 0);
+  const queued = groupLines(s.orders, station, "queued", kitchen.id, dk).reduce((a, g) => a + g.refs.length, 0);
   const prev = useRef(queued);
   useEffect(() => { if (sound && queued > prev.current) beep(); prev.current = queued; }, [queued, sound]);
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("cf-beep", v ? "1" : "0"); } catch (e) { /* ok */ } if (v) beep(); };
-  const total = COLS.reduce((a, c) => a + groupLines(s.orders, station, c.st).length, 0);
+  const total = COLS.reduce((a, c) => a + groupLines(s.orders, station, c.st, kitchen.id, dk).length, 0);
 
   return (
     <div className="text-stone-100">
       <div className="flex items-center justify-between mb-4 gap-3">
-        <div><h1 className="font-display text-3xl font-semibold">{title}</h1><p className="text-sm text-stone-400">{total === 0 ? "Sin pedidos activos" : `${total} lote(s) activos`}</p></div>
+        <div><h1 className="font-display text-3xl font-semibold">{title}{s.kitchens.length > 1 && <span className="text-stone-400 text-xl"> · {kitchen.name.replace(/^(Cocina|Bar) ?/i, "") || kitchen.name}</span>}</h1><p className="text-sm text-stone-400">{total === 0 ? "Sin pedidos activos" : `${total} lote(s) activos`}</p></div>
         <button onClick={toggleSound} aria-pressed={sound} className={cx("flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold border", sound ? "bg-orange-500 border-orange-500 text-white" : "border-stone-700 text-stone-300")}>
           <Icon n={sound ? "volume" : "volumeOff"} className="w-4 h-4" />{sound ? "Sonido" : "Silencio"}
         </button>
       </div>
+      {s.kitchens.length > 1 && (
+        <div className="flex gap-2 mb-4 overflow-x-auto">
+          {s.kitchens.map((k) => (
+            <button key={k.id} onClick={() => pickKitchen(k.id)} className={cx("shrink-0 rounded-full px-4 py-2 text-sm font-semibold border", k.id === kitchen.id ? "bg-orange-500 border-orange-500 text-white" : "border-stone-700 text-stone-300")}>
+              {k.name}{activeIn(k.id) > 0 && <span className={cx("ml-2 rounded-full px-2 py-0.5 text-xs", k.id === kitchen.id ? "bg-white/25" : "bg-stone-700")}>{activeIn(k.id)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="lg:hidden flex gap-1 p-1 rounded-xl bg-stone-900 border border-stone-800 mb-4">
         {COLS.map((c) => (
           <button key={c.st} onClick={() => setTab(c.st)} className={cx("flex-1 rounded-lg py-2 text-xs font-semibold", tab === c.st ? "bg-stone-700 text-white" : "text-stone-400")}>
-            {c.label.split(" ")[0] === "Por" ? "Por hacer" : c.st === "preparing" ? "Preparando" : "Listos"} · {groupLines(s.orders, station, c.st).length}
+            {c.label.split(" ")[0] === "Por" ? "Por hacer" : c.st === "preparing" ? "Preparando" : "Listos"} · {groupLines(s.orders, station, c.st, kitchen.id, dk).length}
           </button>
         ))}
       </div>
       <div className="grid lg:grid-cols-3 gap-4">
         {COLS.map((c) => {
-          const groups = groupLines(s.orders, station, c.st);
+          const groups = groupLines(s.orders, station, c.st, kitchen.id, dk);
           return (
             <div key={c.st} className={cx("bg-stone-900 rounded-2xl border border-stone-800 flex-col min-h-[200px]", tab === c.st ? "flex" : "hidden lg:flex")}>
               <div className="px-4 py-3 border-b border-stone-800 flex items-center gap-2">
@@ -88,7 +103,7 @@ export default function Station({ station }) {
                               {notes.map((r) => <p key={r.lineId} className="text-xs rounded-md bg-yellow-400/15 text-yellow-200 px-2 py-1"><b>{r.label}:</b> {r.note}</p>)}
                             </div>
                           )}
-                          <button onClick={() => d({ type: "LINE_SET", station, menuId: g.menuId, from: c.st, to: c.next })} className={cx("w-full rounded-lg py-3 text-sm font-bold uppercase tracking-wide text-white", c.cls)}>{c.cta}</button>
+                          <button onClick={() => d({ type: "LINE_SET", station, kitchen: kitchen.id, menuId: g.menuId, from: c.st, to: c.next })} className={cx("w-full rounded-lg py-3 text-sm font-bold uppercase tracking-wide text-white", c.cls)}>{c.cta}</button>
                         </>
                       ) : (
                         <div className="flex flex-col gap-1.5 mt-2">

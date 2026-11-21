@@ -1,10 +1,20 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { reducer } from "./reducer";
 import { seedState } from "./seed";
-import { SEED_ROLES, SEED_USERS, DEFAULT_TABLES, userViews } from "./constants";
+import { SEED_ROLES, SEED_USERS, DEFAULT_TABLES, DEFAULT_ZONES, DEFAULT_KITCHENS, DEFAULT_TABLE_ZONES, DEFAULT_BUFFET, userViews } from "./constants";
 
 const KEY = "comandaflow-v2";
-const normalize = (p) => ({ ...p, roles: p.roles || SEED_ROLES, users: p.users || SEED_USERS, tables: p.tables || DEFAULT_TABLES, notes: p.notes || {}, settings: p.settings || {}, joins: p.joins || {} });
+// migra datos guardados por versiones anteriores
+const normalize = (p) => {
+  const roles = { ...(p.roles || SEED_ROLES) };
+  if (!roles.owner) roles.owner = SEED_ROLES.owner;
+  if (roles.superadmin && roles.superadmin.label === "Super administrador") roles.superadmin = { ...roles.superadmin, label: SEED_ROLES.superadmin.label, desc: SEED_ROLES.superadmin.desc };
+  let users = p.users || SEED_USERS;
+  if (!users.some((u) => u.roleId === "owner")) users = [...users, SEED_USERS.find((u) => u.roleId === "owner")];
+  const tables = p.tables || DEFAULT_TABLES;
+  const settings = { buffet: DEFAULT_BUFFET, ...(p.settings || {}) };
+  return { ...p, roles, users, tables, notes: p.notes || {}, settings, joins: p.joins || {}, zones: p.zones || DEFAULT_ZONES, kitchens: p.kitchens || DEFAULT_KITCHENS, tableZones: p.tableZones || DEFAULT_TABLE_ZONES };
+};
 const loadState = () => {
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -37,7 +47,7 @@ export function StoreProvider({ children }) {
 
   const user = s.users.find((u) => u.id === userId && u.active) || null; // si lo desactivan, se cierra su sesión
   const role = user ? s.roles[user.roleId] || null : null;
-  const views = useMemo(() => (user && role ? userViews(user, s.roles) : []), [user, role, s.roles]);
+  const views = useMemo(() => (user && role ? userViews(user, s.roles, s.settings.modules) : []), [user, role, s.roles, s.settings.modules]);
 
   const value = useMemo(() => ({
     s, d, user, role, views,

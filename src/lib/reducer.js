@@ -1,6 +1,6 @@
 import { uid } from "./format";
 import { guardAdmins } from "./constants";
-import { buildLines, usageOf, deduct, groupOf } from "./logic";
+import { buildLines, usageOf, deduct, groupOf, kitchenOf, invOn } from "./logic";
 import { seedState } from "./seed";
 
 export function reducer(s, a) {
@@ -10,7 +10,7 @@ export function reducer(s, a) {
       const seed = seedState();
       const joins = Object.fromEntries(Object.entries(seed.joins).filter(([k, v]) => s.tables.includes(+k) && s.tables.includes(v)));
       const orders = seed.orders.filter((o) => o.source !== "mesa" || o.status !== "open" || s.tables.includes(o.table));
-      return { ...seed, orders, joins, users: s.users, roles: s.roles, tables: s.tables, settings: s.settings };
+      return { ...seed, orders, joins, users: s.users, roles: s.roles, tables: s.tables, zones: s.zones, kitchens: s.kitchens, tableZones: s.tableZones, settings: s.settings };
     }
     case "CART_ADD": return { ...s, carts: { ...s.carts, [a.cart]: { ...(s.carts[a.cart] || {}), [a.key]: ((s.carts[a.cart] || {})[a.key] || 0) + 1 } } };
     case "CART_DEC": {
@@ -30,12 +30,15 @@ export function reducer(s, a) {
       const open = s.orders.find((o) => o.source === "mesa" && o.table === a.table && o.status === "open");
       let orders = s.orders, nextNo = s.nextNo;
       if (open) orders = orders.map((o) => (o === open ? { ...o, lines: [...o.lines, ...lines], billRequested: false, group: groupOf(s, a.table), ...(a.guests ? { guests: a.guests } : {}) } : o));
-      else orders = [...orders, { id: uid(), no: nextNo++, source: "mesa", table: a.table, waiter: a.waiter, createdAt: ts, status: "open", billRequested: false, guests: a.guests || 0, group: groupOf(s, a.table), lines }];
-      return { ...s, orders, nextNo, ingredients: deduct(s.ingredients, usageOf(lines, s.menu)), carts: { ...s.carts, [cartKey]: {} }, notes: { ...s.notes, [cartKey]: {} } };
+      else orders = [...orders, { id: uid(), no: nextNo++, source: "mesa", table: a.table, waiter: a.waiter, createdAt: ts, status: "open", billRequested: false, guests: a.guests || 0, group: groupOf(s, a.table), kitchen: kitchenOf(s, a.table), lines }];
+      return { ...s, orders, nextNo, ingredients: invOn(s) ? deduct(s.ingredients, usageOf(lines, s.menu)) : s.ingredients, carts: { ...s.carts, [cartKey]: {} }, notes: { ...s.notes, [cartKey]: {} } };
     }
-    case "LINE_SET":
-      return { ...s, orders: s.orders.map((o) => (o.lines.some((l) => l.station === a.station && l.menuId === a.menuId && l.status === a.from)
-        ? { ...o, lines: o.lines.map((l) => (l.station === a.station && l.menuId === a.menuId && l.status === a.from ? { ...l, status: a.to, [a.to + "At"]: Date.now() } : l)) } : o)) };
+    case "LINE_SET": { // cambia de estado un lote (mismo producto) solo dentro de la cocina indicada
+      const dk = (s.kitchens[0] || {}).id;
+      const inK = (o) => !a.kitchen || (o.kitchen || dk) === a.kitchen;
+      const hit = (o, l) => inK(o) && l.station === a.station && l.menuId === a.menuId && l.status === a.from;
+      return { ...s, orders: s.orders.map((o) => (o.lines.some((l) => hit(o, l)) ? { ...o, lines: o.lines.map((l) => (hit(o, l) ? { ...l, status: a.to, [a.to + "At"]: Date.now() } : l)) } : o)) };
+    }
     case "LINE_DELIVER":
       return { ...s, orders: s.orders.map((o) => (o.lines.some((l) => l.id === a.lineId) ? { ...o, lines: o.lines.map((l) => (l.id === a.lineId ? { ...l, status: "delivered", deliveredAt: Date.now() } : l)) } : o)) };
     case "BILL_REQUEST": return { ...s, orders: s.orders.map((o) => (o.id === a.orderId ? { ...o, billRequested: true } : o)) };
@@ -83,8 +86,16 @@ export function reducer(s, a) {
       if (!lines.length) return s;
       const ts = Date.now();
       lines.forEach((l) => (l.at = ts));
-      const o = { id: uid(), no: s.nextNo, source: "caja", table: null, waiter: a.cashier, createdAt: ts, status: "paid", payMethod: a.method, paidAt: ts, tip: 0, lines };
-      return { ...s, orders: [...s.orders, o], nextNo: s.nextNo + 1, ingredients: deduct(s.ingredients, usageOf(lines, s.menu)), carts: { ...s.carts, caja: {} } };
+      const o = { id: a.id || uid(), no: s.nextNo, source: "caja", table: null, waiter: a.cashier, createdAt: ts, status: "paid", payMethod: a.method, paidAt: ts, tip: 0, lines };
+      return { ...s, orders: [...s.orders, o], nextNo: s.nextNo + 1, ingredients: invOn(s) ? deduct(s.ingredients, usageOf(lines, s.menu)) : s.ingredients, carts: { ...s.carts, caja: {} } };
+    }
+    case "BUFFET_SALE": { // buffet por peso: kg netos × precio por kilo
+      const kg = Math.round((a.kg || 0) * 1000) / 1000;
+      if (!(kg > 0) || !(a.price > 0)) return s;
+      const ts = Date.now();
+      const line = { id: uid(), kind: "item", menuId: null, name: "Buffet por peso", price: a.price, qty: kg, unit: "kg", station: "caja", status: "delivered", at: ts, note: "" };
+      const o = { id: a.id || uid(), no: s.nextNo, source: "caja", table: null, waiter: a.cashier, createdAt: ts, status: "paid", payMethod: a.method, paidAt: ts, tip: 0, guests: 0, lines: [line] };
+      return { ...s, orders: [...s.orders, o], nextNo: s.nextNo + 1 };
     }
     case "MENU_UPDATE": return { ...s, menu: s.menu.map((m) => (m.id === a.id ? { ...m, ...a.patch } : m)) };
     case "MENU_ADD": return { ...s, menu: [...s.menu, a.item] };
@@ -122,11 +133,17 @@ export function reducer(s, a) {
       if (a.text) m[a.key] = a.text; else delete m[a.key];
       return { ...s, notes: { ...s.notes, [a.cart]: m } };
     }
-    case "TABLE_ADD": return { ...s, tables: [...s.tables, Math.max(0, ...s.tables) + 1] };
+    case "TABLE_ADD": {
+      const n = Math.max(0, ...s.tables) + 1;
+      return { ...s, tables: [...s.tables, n], tableZones: { ...s.tableZones, [n]: a.zone || (s.zones[0] || {}).id } };
+    }
+    case "TABLE_ZONE": return { ...s, tableZones: { ...s.tableZones, [a.n]: a.zone } };
+    case "ZONES_SET": return { ...s, zones: a.zones };
+    case "KITCHENS_SET": return { ...s, kitchens: a.kitchens };
     case "TABLE_DEL": {
       if (s.orders.some((o) => o.source === "mesa" && o.table === a.n && o.status === "open")) return s;
       if ((s.joins || {})[a.n] || Object.values(s.joins || {}).includes(a.n)) return s;
-      return { ...s, tables: s.tables.filter((x) => x !== a.n) };
+      return { ...s, tables: s.tables.filter((x) => x !== a.n), tableZones: Object.fromEntries(Object.entries(s.tableZones || {}).filter(([k]) => +k !== a.n)) };
     }
     case "SETTINGS": return { ...s, settings: { ...s.settings, ...a.patch } };
     default: return s;

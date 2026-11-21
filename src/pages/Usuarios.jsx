@@ -26,7 +26,9 @@ export function Usuarios({ s, d, me }) {
   const [form, setForm] = useState(null);
   const [del, setDel] = useState(null);
   const [err, setErr] = useState("");
-  const roleEntries = Object.entries(s.roles);
+  const meOwner = !!(s.roles[me.roleId] || {}).owner;
+  const roleEntries = Object.entries(s.roles).filter(([, r]) => meOwner || !r.owner); // el administrador no ve ni asigna el rol de propietaria
+  const shownUsers = s.users.filter((u) => meOwner || !(s.roles[u.roleId] || {}).owner);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const openNew = () => {
     const first = roleEntries.find(([, r]) => !r.locked);
@@ -63,13 +65,13 @@ export function Usuarios({ s, d, me }) {
     <div>
       <Title sub="Crea usuarios, asígnales un rol y decide qué vistas puede ver cada uno." right={<button className={btnP} onClick={openNew}>+ Nuevo usuario</button>}>Usuarios</Title>
       <div className="grid grid-cols-3 gap-3 mb-5 max-w-xl">
-        <Kpi label="Usuarios" value={s.users.length} />
-        <Kpi label="Activos" value={s.users.filter((u) => u.active).length} tone="text-emerald-600" />
+        <Kpi label="Usuarios" value={shownUsers.length} />
+        <Kpi label="Activos" value={shownUsers.filter((u) => u.active).length} tone="text-emerald-600" />
         <Kpi label="Roles" value={roleEntries.length} />
       </div>
       <div className={cx(card, "overflow-hidden")}>
-        {s.users.map((u, i) => {
-          const r = s.roles[u.roleId], vs = userViews(u, s.roles);
+        {shownUsers.map((u, i) => {
+          const r = s.roles[u.roleId], vs = userViews(u, s.roles, s.settings.modules);
           return (
             <div key={u.id} className={cx("flex items-center gap-3 px-4 py-3.5 flex-wrap", i > 0 && "border-t border-stone-100", !u.active && "opacity-60")}>
               <div className="h-10 w-10 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center shrink-0">{(u.name[0] || "?").toUpperCase()}</div>
