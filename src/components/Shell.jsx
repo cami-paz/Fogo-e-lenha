@@ -64,8 +64,14 @@ export function NotFound() {
   );
 }
 
+function CloudPill({ cloud }) {
+  if (!cloud || cloud.status === "off") return null;
+  const m = { ok: ["bg-emerald-400", "En línea"], syncing: ["bg-amber-400", "Conectando…"], offline: ["bg-stone-400", "Sin internet"], error: ["bg-red-500", "Sin nube"] }[cloud.status] || ["bg-stone-400", ""];
+  return <span title={cloud.err || "Sincronizado con la nube"} className="inline-flex items-center gap-1.5 text-[11px] text-stone-300"><span className={"h-2 w-2 rounded-full " + m[0]} />{m[1]}</span>;
+}
+
 export default function Shell() {
-  const { user, role, views, logout } = useStore();
+  const { user, role, views, logout, cloud } = useStore();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -90,6 +96,7 @@ export default function Shell() {
   );
   const userCard = (
     <div className="mt-auto pt-4 border-t border-stone-800">
+      <div className="px-3 mb-2"><CloudPill cloud={cloud} /></div>
       <div className="flex items-center gap-3 px-3 mb-2">
         <span className="h-9 w-9 rounded-full bg-stone-700 grid place-items-center text-sm font-bold text-white">{user.name.slice(0, 1).toUpperCase()}</span>
         <div className="min-w-0"><p className="text-sm font-semibold text-white truncate">{user.name}</p><p className="text-xs text-stone-500 truncate">{role.label}</p></div>
@@ -111,9 +118,9 @@ export default function Shell() {
         <header className={cx("no-print sticky top-0 z-40 bg-stone-900 text-white px-4 h-14 flex items-center justify-between", !single && "md:hidden")}>
           <Brand light />
           {single ? (
-            <div className="flex items-center gap-3 text-xs text-stone-300"><InstallButton label="Instalar" className="text-orange-400 font-semibold" /><span>{user.name}</span><button onClick={logout} className="underline">Salir</button></div>
+            <div className="flex items-center gap-3 text-xs text-stone-300"><CloudPill cloud={cloud} /><InstallButton label="Instalar" className="text-orange-400 font-semibold" /><span>{user.name}</span><button onClick={logout} className="underline">Salir</button></div>
           ) : (
-            <button onClick={() => setOpen(true)} aria-label="Menú" className="h-10 w-10 -mr-2 grid place-items-center"><Icon n="menu" /></button>
+            <div className="flex items-center gap-3"><CloudPill cloud={cloud} /><button onClick={() => setOpen(true)} aria-label="Menú" className="h-10 w-10 -mr-2 grid place-items-center"><Icon n="menu" /></button></div>
           )}
         </header>
         {open && (

@@ -53,8 +53,15 @@ npm run build    # genera dist/
 
 **Opción B (solo celular):** crea el repo, "Add file → Upload files", sube **los archivos del `fogo-e-lena-sitio.zip` ya descomprimidos** (son pocos y sin carpetas), y en Settings → Pages elige Source **Deploy from a branch** → `main` / `(root)`.
 
+## Sincronización entre aparatos (Supabase)
+1. En Supabase → SQL Editor, pegar y ejecutar `supabase/setup.sql` (una vez).
+2. Poner la clave *anon/publishable* en `src/lib/config.js` (o `VITE_SUPABASE_KEY` al compilar) y publicar.
+3. En la app aparece un punto de estado (En línea / Sin internet / Sin nube). Sin clave, la app funciona solo en el aparato.
+
+Cada pedido es una fila; si cocina y celular tocan el mismo pedido a la vez se mezclan las líneas (gana el estado más avanzado). Sin internet sigue funcionando y sube los cambios al volver. Consulta cada 3 s con la app abierta. **Sin seguridad real todavía:** cualquiera con el link y la clave puede leer y escribir.
+
 ## Límites de la versión demo
-- **Datos por dispositivo:** garzón y cocina en aparatos distintos **no** se sincronizan todavía (sí entre pestañas del mismo aparato). Para usarlo de verdad en un local falta el siguiente paso: una base de datos en tiempo real (p. ej. Supabase), con modo sin conexión.
+- **Seguridad:** falta login real (Supabase Auth) y permisos en la base antes de operar con datos reales.
 - Los PIN se guardan en el navegador: es solo demo, no es seguridad real.
 
 - **Impresora y balanza:** hoy se imprime con el diálogo del navegador (ticket 80 mm); conexión directa a la impresora térmica y a la balanza queda para la siguiente etapa. Pendiente también: mapa de mesas y menú por zona.

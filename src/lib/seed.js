@@ -60,7 +60,7 @@ export const makeExpenses = () => {
     E(10, "Arriendo", "Arriendo del local", 950000), E(8, "Servicios básicos", "Electricidad", 185000),
     E(8, "Servicios básicos", "Agua", 62000), E(6, "Servicios básicos", "Gas", 148000),
     E(5, "Marketing", "Publicidad Instagram", 90000), E(3, "Mantención", "Reparación freidora", 75000), E(1, "Otros", "Insumos de limpieza", 38000),
-  ];
+  ].map((e, i) => ({ ...e, id: "seedE" + i }));
 };
 
 /* ---------- lógica de pedidos ---------- */
@@ -112,7 +112,7 @@ function liveOrders(menu, combos) {
   ];
 }
 export function seedState() {
-  return { ingredients: ING, menu: MENU, combos: COMBOS, orders: [...seedOrders(MENU, COMBOS), ...liveOrders(MENU, COMBOS)], joins: { 8: 7, 9: 7 }, expenses: makeExpenses(), carts: {}, nextNo: 2000, roles: SEED_ROLES, users: SEED_USERS, tables: DEFAULT_TABLES, zones: DEFAULT_ZONES, kitchens: DEFAULT_KITCHENS, tableZones: DEFAULT_TABLE_ZONES, notes: {}, settings: { buffet: DEFAULT_BUFFET } };
+  return { ingredients: ING, menu: MENU, combos: COMBOS, orders: [...seedOrders(MENU, COMBOS), ...liveOrders(MENU, COMBOS)].map((o, i) => ({ ...o, id: "seed" + i })), joins: { 8: 7, 9: 7 }, expenses: makeExpenses(), carts: {}, nextNo: 2000, roles: SEED_ROLES, users: SEED_USERS, tables: DEFAULT_TABLES, zones: DEFAULT_ZONES, kitchens: DEFAULT_KITCHENS, tableZones: DEFAULT_TABLE_ZONES, notes: {}, settings: { buffet: DEFAULT_BUFFET } };
 }
 
 /* ---------- reducer ---------- */

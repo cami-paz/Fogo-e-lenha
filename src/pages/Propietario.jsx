@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { MODULES, moduleOn } from "../lib/constants";
-import { Switch, Title, card, inp, Field } from "../ui/kit";
+import { Switch, Title, card, inp, Field, Confirm } from "../ui/kit";
 import { useToast } from "../ui/Toast";
 import { cx } from "../lib/format";
 
 // Panel de la propietaria: decide qué módulos existen para este negocio (y para el administrador)
 export function Propietario({ s, d }) {
   const toast = useToast();
+  const [clear, setClear] = useState(false);
   const mods = s.settings.modules || {};
   const set = (key, on) => { d({ type: "SETTINGS", patch: { modules: { ...mods, [key]: on } } }); toast(`${MODULES.find((m) => m.key === key).label}: ${on ? "activado" : "desactivado"}`); };
   const off = MODULES.filter((m) => !moduleOn(mods, m.key)).length;
@@ -45,6 +47,13 @@ export function Propietario({ s, d }) {
         {admins.map((u) => <p key={u.id} className="text-sm py-1">{u.name} <span className="text-stone-400">· {u.username}{u.active ? "" : " · desactivado"}</span></p>)}
         <p className="text-xs text-stone-400 mt-3">Cambia tu PIN de propietaria en Usuarios (usuario “cami”, PIN inicial 9999).</p>
       </div>
+
+      <div className={cx(card, "p-4 mt-4")}>
+        <p className="font-display text-lg font-semibold mb-1">Empezar en limpio</p>
+        <p className="text-xs text-stone-500 mb-3">Borra los pedidos y gastos de ejemplo (en todos los aparatos). Lo que ya registraste de verdad se conserva. Úsalo antes de abrir el local.</p>
+        <button onClick={() => setClear(true)} className="rounded-xl px-4 py-2.5 text-sm font-semibold bg-stone-900 text-white">Borrar datos de ejemplo</button>
+      </div>
+      {clear && <Confirm title="Borrar datos de ejemplo" text="Se quitan los pedidos y gastos de demostración de todos los aparatos." yes="Borrar" onYes={() => { d({ type: "CLEAR_DEMO" }); toast("Datos de ejemplo borrados"); }} onClose={() => setClear(false)} />}
     </div>
   );
 }

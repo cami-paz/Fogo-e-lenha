@@ -2,10 +2,17 @@ import { uid } from "./format";
 import { guardAdmins } from "./constants";
 import { buildLines, usageOf, deduct, groupOf, kitchenOf, invOn } from "./logic";
 import { seedState } from "./seed";
+import { applyRows } from "./syncmerge";
 
 export function reducer(s, a) {
   switch (a.type) {
     case "LOAD": return a.state;
+    case "CLEAR_DEMO": { // quita pedidos y gastos de ejemplo (ids "seed…"); lo real se conserva
+      const orders = s.orders.filter((o) => !String(o.id).startsWith("seed"));
+      const open = new Set(orders.filter((o) => o.status === "open" && o.table != null).map((o) => o.table));
+      return { ...s, orders, expenses: s.expenses.filter((e) => !String(e.id).startsWith("seed")), joins: Object.fromEntries(Object.entries(s.joins || {}).filter(([k, v]) => open.has(v))) };
+    }
+    case "REMOTE": return applyRows(s, a.rows);
     case "RESET": {
       const seed = seedState();
       const joins = Object.fromEntries(Object.entries(seed.joins).filter(([k, v]) => s.tables.includes(+k) && s.tables.includes(v)));
