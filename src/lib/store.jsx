@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { reducer } from "./reducer";
 import { seedState } from "./seed";
-import { cloudOn, fetchRows, pushRows, toRows, applyRows, hashValue } from "./sync";
+import { CLOUD } from "./config";
+import { cloudOn, loadCloudConfig, fetchRows, pushRows, toRows, applyRows, hashValue } from "./sync";
 import { SEED_ROLES, SEED_USERS, DEFAULT_TABLES, DEFAULT_ZONES, DEFAULT_KITCHENS, DEFAULT_TABLE_ZONES, DEFAULT_BUFFET, userViews } from "./constants";
 
 const KEY = "comandaflow-v2";
@@ -14,7 +15,7 @@ const normalize = (p) => {
   if (!users.some((u) => u.roleId === "owner")) users = [...users, SEED_USERS.find((u) => u.roleId === "owner")];
   const tables = p.tables || DEFAULT_TABLES;
   const settings = { buffet: DEFAULT_BUFFET, ...(p.settings || {}) };
-  return { ...p, roles, users, tables, notes: p.notes || {}, settings, joins: p.joins || {}, zones: p.zones || DEFAULT_ZONES, kitchens: p.kitchens || DEFAULT_KITCHENS, tableZones: p.tableZones || DEFAULT_TABLE_ZONES };
+  return { ...p, roles, users, tables, notes: p.notes || {}, settings, joins: p.joins || {}, spare: p.spare || [], zones: p.zones || DEFAULT_ZONES, kitchens: p.kitchens || DEFAULT_KITCHENS, tableZones: p.tableZones || DEFAULT_TABLE_ZONES };
 };
 const loadState = () => {
   try {
@@ -32,7 +33,8 @@ const del = (st, k) => { try { window[st].removeItem(k); } catch (e) { /* sin al
 const CK = "cf-cloud";
 const TOMB = hashValue({ _del: true });
 function useCloud(s, d) {
-  const [cloud, setCloud] = useState({ status: cloudOn ? "syncing" : "off", err: "", at: 0 });
+  const [cloud, setCloud] = useState({ status: "off", err: "", at: 0 });
+  const [on, setOn] = useState(false);
   const sRef = useRef(s); sRef.current = s;
   const busy = useRef(false);
   const meta = useRef(null);
@@ -61,21 +63,31 @@ function useCloud(s, d) {
     Object.assign(m.synced, pend); save();
   };
   const cycle = async () => {
-    if (!cloudOn || busy.current) return;
+    if (!cloudOn() || busy.current) return;
     busy.current = true;
     try { const changed = await pull(); if (!changed) await push(); /* si bajaron cambios, se sube después del render (sRef aún está viejo) */ setCloud({ status: "ok", err: "", at: Date.now() }); }
     catch (e) { setCloud((c) => ({ ...c, status: navigator.onLine ? "error" : "offline", err: String(e.message || e) })); }
     finally { busy.current = false; }
   };
+  useEffect(() => { // lee config.json y recién ahí enciende la sincronización
+    let dead = false;
+    loadCloudConfig().then((v) => {
+      if (dead || !v) return;
+      const id = CLOUD.backend + "|" + CLOUD.url;
+      if (meta.current.target !== id) { meta.current = { synced: {}, target: id }; save(); } // cambió de servidor: se parte de cero
+      setCloud({ status: "syncing", err: "", at: 0 }); setOn(true);
+    });
+    return () => { dead = true; };
+  }, []);
   useEffect(() => {
-    if (!cloudOn) return undefined;
+    if (!on) return undefined;
     cycle();
     const id = setInterval(() => { if (document.visibilityState === "visible") cycle(); }, 3000);
     const kick = () => cycle();
     window.addEventListener("online", kick); window.addEventListener("focus", kick); document.addEventListener("visibilitychange", kick);
     return () => { clearInterval(id); window.removeEventListener("online", kick); window.removeEventListener("focus", kick); document.removeEventListener("visibilitychange", kick); };
-  }, []);
-  useEffect(() => { if (!cloudOn) return undefined; const t = setTimeout(cycle, 250); return () => clearTimeout(t); }, [s]);
+  }, [on]);
+  useEffect(() => { if (!on) return undefined; const t = setTimeout(cycle, 250); return () => clearTimeout(t); }, [s, on]);
   return cloud;
 }
 

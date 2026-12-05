@@ -1,6 +1,6 @@
 import { uid } from "./format";
 import { guardAdmins } from "./constants";
-import { buildLines, usageOf, deduct, restock, groupOf, kitchenOf, invOn } from "./logic";
+import { buildLines, usageOf, deduct, restock, takeSpare, groupOf, kitchenOf, invOn } from "./logic";
 import { seedState } from "./seed";
 import { applyRows } from "./syncmerge";
 
@@ -56,10 +56,12 @@ export function reducer(s, a) {
       const ts = Date.now();
       lines.forEach((l) => (l.at = ts));
       const open = s.orders.find((o) => o.source === "mesa" && o.table === a.table && o.status === "open");
+      const sp = takeSpare(s, lines, (open && open.kitchen) || kitchenOf(s, a.table), ts); // preparados disponibles salen ya listos
+      lines.splice(0, lines.length, ...sp.lines);
       let orders = s.orders, nextNo = s.nextNo;
       if (open) orders = orders.map((o) => (o === open ? { ...o, lines: [...o.lines, ...lines], billRequested: false, group: groupOf(s, a.table), ...(a.guests ? { guests: a.guests } : {}) } : o));
       else orders = [...orders, { id: uid(), no: nextNo++, source: "mesa", table: a.table, waiter: a.waiter, createdAt: ts, status: "open", billRequested: false, guests: a.guests || 0, group: groupOf(s, a.table), kitchen: kitchenOf(s, a.table), lines }];
-      return { ...s, orders, nextNo, ingredients: invOn(s) ? deduct(s.ingredients, usageOf(lines, s.menu)) : s.ingredients, carts: { ...s.carts, [cartKey]: {} }, notes: { ...s.notes, [cartKey]: {} } };
+      return { ...s, orders, nextNo, spare: sp.spare, ingredients: invOn(s) ? deduct(s.ingredients, usageOf(lines, s.menu)) : s.ingredients, carts: { ...s.carts, [cartKey]: {} }, notes: { ...s.notes, [cartKey]: {} } };
     }
     case "LINE_SET": { // cambia de estado un lote (mismo producto) solo dentro de la cocina indicada
       const dk = (s.kitchens[0] || {}).id;
@@ -77,7 +79,8 @@ export function reducer(s, a) {
       const add = buildLines({ [a.key]: old.qty }, s.menu, s.combos);
       if (!add.length) return s;
       const ts = Date.now(); add.forEach((l) => (l.at = ts));
-      const s2 = { ...s, orders: s.orders.map((x) => (x === o ? { ...o, lines: [...o.lines, ...add], billRequested: false } : x)), ingredients: invOn(s) ? deduct(s.ingredients, usageOf(add, s.menu)) : s.ingredients };
+      const sp = takeSpare(s, add, o.kitchen || kitchenOf(s, o.table), ts);
+      const s2 = { ...s, spare: sp.spare, orders: s.orders.map((x) => (x === o ? { ...o, lines: [...o.lines, ...sp.lines], billRequested: false } : x)), ingredients: invOn(s) ? deduct(s.ingredients, usageOf(sp.lines, s.menu)) : s.ingredients };
       return cancelLine(s2, a.orderId, a.lineId, a.reason || "Cambio de producto", a.by);
     }
     case "ORDER_CANCEL": {
@@ -93,6 +96,19 @@ export function reducer(s, a) {
         ingredients: invOn(s) && back.length ? restock(s.ingredients, usageOf(back, s.menu)) : s.ingredients,
       };
     }
+    case "CANCEL_ACK": { // cocina/bar responde al aviso: "Entendido" (no se hizo) o "Preparado" (queda disponible para otro pedido)
+      const o = s.orders.find((x) => x.id === a.orderId);
+      const c = o && (o.cancelled || []).find((x) => x.id === a.cancelId);
+      if (!c || c.ack) return s;
+      const now = Date.now();
+      const orders = s.orders.map((x) => (x === o ? { ...o, cancelled: o.cancelled.map((y) => (y === c ? { ...y, ack: a.spare ? "spare" : "done", ackAt: now, ackBy: a.by || "" } : y)) } : x));
+      if (!a.spare || !c.menuId) return { ...s, orders };
+      const entry = { id: uid(), menuId: c.menuId, name: c.name, qty: c.qty, station: c.station, kitchen: o.kitchen || (s.kitchens[0] || {}).id, at: now };
+      // si cocina no lo había iniciado, el stock ya se había devuelto: se vuelve a descontar porque sí se preparó
+      const ingredients = invOn(s) && c.wasStatus === "queued" ? deduct(s.ingredients, usageOf([c], s.menu)) : s.ingredients;
+      return { ...s, orders, ingredients, spare: [...(s.spare || []).filter((x) => now - x.at < 20 * 60000), entry] };
+    }
+    case "SPARE_DROP": return { ...s, spare: (s.spare || []).filter((x) => x.id !== a.id) };
     case "BILL_REQUEST": return { ...s, orders: s.orders.map((o) => (o.id === a.orderId ? { ...o, billRequested: true } : o)) };
     case "PAY": {
       const po = s.orders.find((o) => o.id === a.orderId);

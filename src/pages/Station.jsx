@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../lib/store";
 import { Icon } from "../ui/kit";
 import { cx, minsSince, ago } from "../lib/format";
-import { orderLabel } from "../lib/logic";
+import { orderLabel, SPARE_MIN } from "../lib/logic";
 
 function groupLines(orders, station, status, kitchen, dk) {
   const m = new Map();
@@ -32,7 +32,7 @@ const COLS = [
 ];
 
 export default function Station({ station }) {
-  const { s, d } = useStore();
+  const { s, d, user: me } = useStore();
   const title = station === "cocina" ? "Cocina" : "Bar";
   const dk = (s.kitchens[0] || {}).id;
   // cada tablet se queda en su cocina (se recuerda en el dispositivo)
@@ -46,12 +46,12 @@ export default function Station({ station }) {
   const prev = useRef(queued);
   useEffect(() => { if (sound && queued > prev.current) beep(); prev.current = queued; }, [queued, sound]);
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("cf-beep", v ? "1" : "0"); } catch (e) { /* ok */ } if (v) beep(); };
-  const [seen, setSeen] = useState([]);
   const cancels = [];
   for (const o of s.orders) {
     if ((o.kitchen || dk) !== kitchen.id) continue;
-    for (const c of o.cancelled || []) if (c.station === station && c.menuId && c.kind !== "combo" && Date.now() - (c.cancelledAt || 0) < 15 * 60000 && !seen.includes(c.id)) cancels.push({ o, c });
+    for (const c of o.cancelled || []) if (c.station === station && c.menuId && c.kind !== "combo" && Date.now() - (c.cancelledAt || 0) < 15 * 60000 && !c.ack) cancels.push({ o, c });
   }
+  const spares = (s.spare || []).filter((x) => x.station === station && x.kitchen === kitchen.id && x.qty > 0 && Date.now() - x.at < SPARE_MIN * 60000);
   const total = COLS.reduce((a, c) => a + groupLines(s.orders, station, c.st, kitchen.id, dk).length, 0);
 
   return (
@@ -78,11 +78,28 @@ export default function Station({ station }) {
               <div className="flex-1">
                 <p className="text-sm font-bold text-red-300 uppercase tracking-wide">Cancelado · {orderLabel(o)}</p>
                 <p className="font-display text-lg font-semibold">{c.qty}× {c.name}</p>
+                <p className="text-xs text-red-200/80">Entendido = no se hizo, se cierra · Preparado = ya estaba hecho, queda disponible para otro pedido. </p>
                 <p className="text-xs text-red-200/80">{c.wasStatus === "queued" ? "Aún no iniciado: sáquelo de la lista." : "Ya estaba en preparación o listo."}{c.reason ? ` · ${c.reason}` : ""}</p>
               </div>
-              <button onClick={() => setSeen((x) => [...x, c.id])} className="rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold px-4 py-2.5">Entendido</button>
+              <div className="flex flex-col gap-2 shrink-0">
+                <button onClick={() => d({ type: "CANCEL_ACK", orderId: o.id, cancelId: c.id, spare: true, by: me && me.name })} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5">Preparado</button>
+                <button onClick={() => d({ type: "CANCEL_ACK", orderId: o.id, cancelId: c.id, spare: false, by: me && me.name })} className="rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold px-4 py-2.5">Entendido</button>
+              </div>
             </div>
           ))}
+        </div>
+      )}
+      {spares.length > 0 && (
+        <div className="mb-4 rounded-xl border border-emerald-600/60 bg-emerald-950/40 px-4 py-3">
+          <p className="text-sm font-bold text-emerald-300 uppercase tracking-wide mb-2">Preparados disponibles · salen solos si piden lo mismo ({SPARE_MIN} min)</p>
+          <div className="flex flex-wrap gap-2">
+            {spares.map((x) => (
+              <span key={x.id} className="inline-flex items-center gap-2 rounded-full bg-emerald-900/60 border border-emerald-700 pl-3 pr-1 py-1 text-sm font-semibold">
+                {x.qty}× {x.name} <span className="text-emerald-300/70 text-xs font-normal">{ago(x.at)}</span>
+                <button onClick={() => d({ type: "SPARE_DROP", id: x.id })} aria-label={`Descartar ${x.name}`} className="h-6 w-6 rounded-full bg-emerald-950 text-emerald-200 text-xs">×</button>
+              </span>
+            ))}
+          </div>
         </div>
       )}
       <div className="lg:hidden flex gap-1 p-1 rounded-xl bg-stone-900 border border-stone-800 mb-4">

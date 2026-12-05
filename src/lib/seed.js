@@ -112,7 +112,7 @@ function liveOrders(menu, combos) {
   ];
 }
 export function seedState() {
-  return { ingredients: ING, menu: MENU, combos: COMBOS, orders: [...seedOrders(MENU, COMBOS), ...liveOrders(MENU, COMBOS)].map((o, i) => ({ ...o, id: "seed" + i })), joins: { 8: 7, 9: 7 }, expenses: makeExpenses(), carts: {}, nextNo: 2000, roles: SEED_ROLES, users: SEED_USERS, tables: DEFAULT_TABLES, zones: DEFAULT_ZONES, kitchens: DEFAULT_KITCHENS, tableZones: DEFAULT_TABLE_ZONES, notes: {}, settings: { buffet: DEFAULT_BUFFET } };
+  return { ingredients: ING, menu: MENU, combos: COMBOS, orders: [...seedOrders(MENU, COMBOS), ...liveOrders(MENU, COMBOS)].map((o, i) => ({ ...o, id: "seed" + i })), joins: { 8: 7, 9: 7 }, expenses: makeExpenses(), carts: {}, nextNo: 2000, roles: SEED_ROLES, users: SEED_USERS, tables: DEFAULT_TABLES, zones: DEFAULT_ZONES, kitchens: DEFAULT_KITCHENS, tableZones: DEFAULT_TABLE_ZONES, notes: {}, spare: [], settings: { buffet: DEFAULT_BUFFET } };
 }
 
 /* ---------- reducer ---------- */

@@ -27,7 +27,7 @@ export function buildLines(cart, menu, combos, notes = {}) {
 export const usageOf = (lines, menu) => {
   const u = {};
   for (const l of lines) {
-    if (l.kind === "combo") continue;
+    if (l.kind === "combo" || l.fromSpare) continue; // lo reutilizado ya descontó stock al prepararse
     const it = menu.find((m) => m.id === l.menuId);
     if (!it) continue;
     for (const r of it.recipe) u[r.ing] = (u[r.ing] || 0) + r.qty * l.qty;
@@ -69,3 +69,24 @@ export const orderLabel = (o) => (o.source === "caja" ? `Caja #${o.no}` : o.grou
 
 export const CANCEL_REASONS = ["El cliente cambió de idea", "Error al tomar el pedido", "Producto no disponible", "Demora en la preparación", "Otro"];
 export const cancelledOf = (o) => o.cancelled || [];
+
+// ---- preparados disponibles (productos cancelados que cocina/bar ya había hecho) ----
+export const SPARE_MIN = 20;
+const fresh = (x, now) => x.qty > 0 && now - x.at < SPARE_MIN * 60000;
+export const spareQty = (s, menuId, station, kitchen, now = Date.now()) => (s.spare || []).filter((x) => fresh(x, now) && x.menuId === menuId && x.station === station && x.kitchen === kitchen).reduce((a, x) => a + x.qty, 0);
+// Asigna preparados disponibles a líneas nuevas: esas piezas salen ya "listas". Devuelve { lines, spare }.
+export function takeSpare(s, lines, kitchen, now = Date.now()) {
+  let spare = (s.spare || []).filter((x) => fresh(x, now));
+  const out = [];
+  for (const l of lines) {
+    if (l.station === "caja" || l.kind === "combo" || !l.menuId) { out.push(l); continue; }
+    let need = l.qty, used = 0;
+    spare = spare.map((x) => {
+      if (need > 0 && x.menuId === l.menuId && x.station === l.station && x.kitchen === kitchen) { const t = Math.min(need, x.qty); need -= t; used += t; return { ...x, qty: x.qty - t }; }
+      return x;
+    });
+    if (used > 0) out.push({ ...l, id: uid(), qty: used, status: "ready", readyAt: now, fromSpare: true });
+    if (need > 0) out.push({ ...l, qty: need });
+  }
+  return { lines: out, spare: spare.filter((x) => x.qty > 0) };
+}

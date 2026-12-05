@@ -1,7 +1,7 @@
 // Sincronización con Supabase (tabla `kv`) usando solo fetch.
 // Cada pedido es una fila "o:<id>"; el resto de datos compartidos, una fila "c:<nombre>".
 // Carritos y notas en borrador quedan locales en cada aparato.
-export const SHARED = ["ingredients", "menu", "combos", "joins", "expenses", "users", "roles", "tables", "zones", "kitchens", "tableZones", "settings"];
+export const SHARED = ["spare", "ingredients", "menu", "combos", "joins", "expenses", "users", "roles", "tables", "zones", "kitchens", "tableZones", "settings"];
 
 // JSON con llaves ordenadas: el mismo dato da siempre el mismo texto (evita rebotes entre aparatos)
 const stable = (v) => {
@@ -28,7 +28,7 @@ const mergeOrder = (local, remote) => {
   if (!local) return remote;
   // lo cancelado en cualquier aparato queda cancelado (unión, orden estable)
   const canc = new Map();
-  for (const c of [...(remote.cancelled || []), ...(local.cancelled || [])]) canc.set(c.id, c);
+  for (const c of [...(remote.cancelled || []), ...(local.cancelled || [])]) { const e = canc.get(c.id); canc.set(c.id, e && e.ack && !c.ack ? e : c); } // la respuesta de cocina (ack) no se pierde
   const cancelled = [...canc.values()].sort((a, b) => (a.cancelledAt || 0) - (b.cancelledAt || 0) || (a.id < b.id ? -1 : 1));
   const byId = new Map(local.lines.map((l) => [l.id, l]));
   const lines = remote.lines.filter((r) => !canc.has(r.id)).map((r) => {

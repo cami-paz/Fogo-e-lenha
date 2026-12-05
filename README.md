@@ -19,7 +19,8 @@ Es una **PWA**: una vez publicada en una dirección https, se instala desde el n
 - **Cuenta y pago**: cualquier garzón abre la mesa, ve el total, cobra y termina en **"Pago finalizado"** con comprobante imprimible (80 mm). Propina y dividir cuenta.
 - **Cancelar / cambiar**: en cada mesa, cada producto tiene los botones *Cambiar* y *Cancelar* (con motivo y confirmación), más *Cancelar pedido completo*. Cocina/bar reciben un aviso rojo; lo no iniciado vuelve al inventario; las cancelaciones salen en Reportes.
 - **Juntar mesas**: tocando las mesas en pantalla o acercando el celular al tag NFC de cada una (Chrome en Android).
-- **Código de barras**: cada producto del menú puede tener un código; en Caja (y en Mesa) un lector USB/Bluetooth —que "teclea" el código y envía Enter— agrega el producto al escanear.
+- **Código de barras**: cada producto del menú puede tener un código; en Caja (y en Mesa) se escanea con lector USB/Bluetooth ("teclea" el código y envía Enter) o con la **cámara** del celular (Chrome Android usa el lector del sistema; en otros navegadores, ZXing). La cámara pide https.
+- **Preparado**: cuando cancelan algo que cocina/bar ya hizo, ellos eligen *Entendido* (se cierra) o *Preparado* (queda 20 min disponible y sale ya listo si otra mesa pide lo mismo).
 - **Zonas y cocinas**: restaurante, terraza y gelatería; cada zona va a su cocina (restaurante+terraza → Cocina restaurante, gelatería → Cocina gelatería). Se configura en `#/mesas-nfc`.
 - **Buffet por peso**: peso × precio por kilo (con tara); el precio lo edita la administración. El peso se digita (la balanza directa queda para la siguiente etapa).
 - **Panel de propietaria** (`#/propietario`): activa o apaga módulos (p. ej. Inventario) para el administrador. Solo la propietaria lo ve.
@@ -56,12 +57,13 @@ npm run build    # genera dist/
 
 **Opción B (solo celular):** crea el repo, "Add file → Upload files", sube **los archivos del `fogo-e-lena-sitio.zip` ya descomprimidos** (son pocos y sin carpetas), y en Settings → Pages elige Source **Deploy from a branch** → `main` / `(root)`.
 
-## Sincronización entre aparatos (Supabase)
-1. En Supabase → SQL Editor, pegar y ejecutar `supabase/setup.sql` (una vez).
-2. Poner la clave *anon/publishable* en `src/lib/config.js` (o `VITE_SUPABASE_KEY` al compilar) y publicar.
-3. En la app aparece un punto de estado (En línea / Sin internet / Sin nube). Sin clave, la app funciona solo en el aparato.
+## Sincronización entre aparatos
+La app lee `config.json` (junto a `index.html`) al abrir, así que el servidor se cambia sin recompilar:
+- **Hostinger (PHP + MySQL):** guía paso a paso en `hostinger/LEEME.md` (`hostinger/api/kv.php`).
+- **Supabase:** ejecutar `supabase/setup.sql` y poner `{ "backend": "supabase", "url": "https://xxxx.supabase.co", "key": "anon-key" }`.
+- Sin configuración la app funciona solo en el aparato.
 
-Cada pedido es una fila; si cocina y celular tocan el mismo pedido a la vez se mezclan las líneas (gana el estado más avanzado). Sin internet sigue funcionando y sube los cambios al volver. Consulta cada 3 s con la app abierta. **Sin seguridad real todavía:** cualquiera con el link y la clave puede leer y escribir.
+Arriba aparece un punto de estado (En línea / Sin internet / Sin nube). Cada pedido es una fila; si cocina y celular tocan el mismo pedido a la vez se mezclan las líneas (gana el estado más avanzado y lo cancelado queda cancelado). Sin internet sigue funcionando y sube los cambios al volver. Consulta cada 3 s con la app abierta. **Sin seguridad real todavía:** la clave del servicio viaja en `config.json` (público).
 
 ## Límites de la versión demo
 - **Seguridad:** falta login real (Supabase Auth) y permisos en la base antes de operar con datos reales.

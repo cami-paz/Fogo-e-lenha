@@ -1,0 +1,7 @@
+# Hostinger / Apache: que la app se actualice y se pueda instalar
+<IfModule mod_headers.c>
+  <FilesMatch "(sw\.js|registerSW\.js|index\.html|config\.json|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
+AddType application/manifest+json .webmanifest

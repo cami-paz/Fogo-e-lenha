@@ -8,7 +8,7 @@ import { Confirm, Icon, Modal, PayButtons, Stepper } from "../ui/kit";
 import { ReceiptModal } from "../components/Receipt";
 import { ago, cx, money } from "../lib/format";
 import { nfcSupported, scanTables } from "../lib/nfc";
-import { buildLines, canAdd, groupOf, invOn, mainOf, orderLabel, orderTotal, unitsLeft, zoneOf } from "../lib/logic";
+import { buildLines, canAdd, groupOf, invOn, kitchenOf, mainOf, orderLabel, orderTotal, spareQty, unitsLeft, zoneOf } from "../lib/logic";
 
 const openOf = (s, t) => s.orders.find((o) => o.source === "mesa" && o.table === t && o.status === "open");
 const pending = (o) => o.lines.filter((l) => l.kind !== "combo" && l.status !== "delivered");
@@ -268,7 +268,7 @@ export function Mesa() {
   const term = q.trim().toLowerCase();
   const all = [
     ...s.combos.filter((c) => c.channels.includes("mesa")).map((c) => ({ cat: "Combos", key: "k:" + c.id, name: c.name, price: c.price, active: c.active, sub: c.items.map((x) => `${x.qty}× ${(s.menu.find((m) => m.id === x.menu) || {}).name}`).join(" + ") })),
-    ...s.menu.filter((m) => m.channels.includes("mesa")).map((m) => ({ cat: m.category, key: "i:" + m.id, name: m.name, price: m.price, active: m.active, left: invOn(s) ? unitsLeft(m, s.ingredients) : undefined })),
+    ...s.menu.filter((m) => m.channels.includes("mesa")).map((m) => ({ cat: m.category, key: "i:" + m.id, name: m.name, price: m.price, active: m.active, left: invOn(s) ? unitsLeft(m, s.ingredients) : undefined, spare: spareQty(s, m.id, m.station, (order && order.kitchen) || kitchenOf(s, n)) })),
   ];
   const rows = term ? all.filter((x) => x.name.toLowerCase().includes(term)) : all.filter((x) => x.cat === cur);
   const cLines = buildLines(cart, s.menu, s.combos);
@@ -396,7 +396,7 @@ export function Mesa() {
               <div className="min-w-0">
                 <p className="font-semibold">{x.name}</p>
                 {x.sub && <p className="text-[11px] text-stone-500 truncate">{x.sub}</p>}
-                <p className="text-sm text-stone-500">{money(x.price)}{x.left !== undefined && x.left <= 5 && <span className="text-orange-600 font-semibold"> · quedan {x.left}</span>}</p>
+                <p className="text-sm text-stone-500">{money(x.price)}{x.spare > 0 && <span className="text-emerald-700 font-semibold"> · hay {x.spare} preparado{x.spare > 1 ? "s" : ""} listo{x.spare > 1 ? "s" : ""}</span>}{x.left !== undefined && x.left <= 5 && <span className="text-orange-600 font-semibold"> · quedan {x.left}</span>}</p>
               </div>
               {qty === 0
                 ? <button aria-label={`Agregar ${x.name}`} onClick={() => tryAdd(x)} className="h-11 w-11 rounded-full bg-stone-900 text-white text-2xl active:scale-90 shrink-0">+</button>

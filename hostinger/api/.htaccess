@@ -1,0 +1,7 @@
+# config.php nunca debe poder abrirse desde el navegador
+<Files "config.php">
+  Require all denied
+</Files>
+<Files "config.sample.php">
+  Require all denied
+</Files>
