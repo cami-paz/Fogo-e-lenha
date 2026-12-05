@@ -26,14 +26,22 @@ export function toRows(s) {
 const RANK = { queued: 0, preparing: 1, ready: 2, delivered: 3 };
 const mergeOrder = (local, remote) => {
   if (!local) return remote;
+  // lo cancelado en cualquier aparato queda cancelado (unión, orden estable)
+  const canc = new Map();
+  for (const c of [...(remote.cancelled || []), ...(local.cancelled || [])]) canc.set(c.id, c);
+  const cancelled = [...canc.values()].sort((a, b) => (a.cancelledAt || 0) - (b.cancelledAt || 0) || (a.id < b.id ? -1 : 1));
   const byId = new Map(local.lines.map((l) => [l.id, l]));
-  const lines = remote.lines.map((r) => {
+  const lines = remote.lines.filter((r) => !canc.has(r.id)).map((r) => {
     const l = byId.get(r.id); byId.delete(r.id);
     if (!l) return r;
     const w = (RANK[l.status] ?? 0) > (RANK[r.status] ?? 0) ? l : r;
     return { ...w, nudgeAt: Math.max(l.nudgeAt || 0, r.nudgeAt || 0) || undefined };
   });
-  return { ...remote, lines: [...lines, ...byId.values()] }; // líneas solo locales se conservan
+  for (const [id, l] of byId) if (canc.has(id)) byId.delete(id); // línea local que otro aparato canceló
+  const out = { ...remote, lines: [...lines, ...byId.values()] }; // líneas solo locales se conservan
+  if (cancelled.length) out.cancelled = cancelled;
+  if (local.status === "cancelled" && remote.status === "open") Object.assign(out, { status: "cancelled", cancelledAt: local.cancelledAt, cancelReason: local.cancelReason, billRequested: false, lines: [] });
+  return out;
 };
 
 // aplica filas remotas al estado

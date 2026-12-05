@@ -1,3 +1,4 @@
+import ScanBox from "../components/ScanBox";
 import { useState } from "react";
 import { useToast } from "../ui/Toast";
 import { cx, money, startOfDay, ago, uid, num } from "../lib/format";
@@ -65,7 +66,9 @@ export function Caja({ s, d, session, me }) {
 
       {tab === "venta" && (
         <div className="grid lg:grid-cols-5 gap-5">
-          <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+          <div className="lg:col-span-3 content-start">
+          <ScanBox s={s} cart={cart} className="mb-3" onFound={(m) => d({ type: "CART_ADD", cart: "caja", key: "i:" + m.id })} />
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
             {tiles.map((t) => {
               const out = !canAdd(t.key, {}, s), qty = cart[t.key] || 0;
               return (
@@ -77,6 +80,7 @@ export function Caja({ s, d, session, me }) {
                 </button>
               );
             })}
+          </div>
           </div>
           <div className={cx(card, "lg:col-span-2 p-4 h-fit lg:sticky lg:top-6")}>
             <div className="flex justify-between items-center mb-3">

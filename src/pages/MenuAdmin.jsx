@@ -37,6 +37,7 @@ export function MenuAdmin({ s, d }) {
   const [rec, setRec] = useState(null);
   const [nw, setNw] = useState(null);
   const cats = [...new Set(s.menu.map((m) => m.category))];
+  const dupCode = (m) => !!(m.barcode || "").trim() && s.menu.some((x) => x.id !== m.id && (x.barcode || "").trim() === m.barcode.trim());
   return (
     <div>
       <Title sub="Precio, disponibilidad y receta de cada producto. El switch apaga un producto al instante en todas las vistas." right={<button className={btnP} onClick={() => setNw({ name: "", category: "Entradas", price: "", where: "mesa" })}>+ Nuevo producto</button>}>Menú y recetas</Title>
@@ -51,6 +52,12 @@ export function MenuAdmin({ s, d }) {
                   <div className="flex-1 min-w-[150px]">
                     <p className={cx("font-semibold", !m.active && "text-stone-400")}>{m.name}</p>
                     <p className="text-xs text-stone-500">{m.channels.includes("caja") ? "Caja" : "Mesa"} · va a {m.station} · costo {money(cost)} · <span className={mg >= 60 ? "text-emerald-700" : mg >= 40 ? "text-amber-700" : "text-red-600"}>margen {num(mg, 0)}%</span></p>
+                  </div>
+                  <div className="w-40">
+                    <input aria-label={`Código de barras de ${m.name}`} placeholder="Código de barras" defaultValue={m.barcode || ""} key={m.id + (m.barcode || "")} inputMode="numeric"
+                      onBlur={(e) => { const v = e.target.value.trim(); if (v !== (m.barcode || "")) d({ type: "MENU_UPDATE", id: m.id, patch: { barcode: v } }); }}
+                      className={cx(inp, "font-mono !py-2 text-sm", dupCode(m) && "!border-red-500")} />
+                    {dupCode(m) && <p className="text-[11px] text-red-600 mt-0.5">Repetido en otro producto</p>}
                   </div>
                   <div className="w-28"><NumInput value={m.price} onCommit={(n) => d({ type: "MENU_UPDATE", id: m.id, patch: { price: n } })} /></div>
                   <button className={btnG + " min-w-[116px]"} onClick={() => setRec(m)}>Receta ({m.recipe.length})</button>
@@ -68,6 +75,7 @@ export function MenuAdmin({ s, d }) {
             <Field label="Nombre"><input className={inp} value={nw.name} onChange={(e) => setNw({ ...nw, name: e.target.value })} /></Field>
             <Field label="Categoría"><input className={inp} list="cats" value={nw.category} onChange={(e) => setNw({ ...nw, category: e.target.value })} /><datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
             <Field label="Precio"><input className={inp} type="number" value={nw.price} onChange={(e) => setNw({ ...nw, price: e.target.value })} /></Field>
+            <Field label="Código de barras (opcional)"><input className={inp + " font-mono"} inputMode="numeric" value={nw.barcode || ""} onChange={(e) => setNw({ ...nw, barcode: e.target.value })} /></Field>
             <Field label="Se vende en / va a">
               <select className={inp} value={nw.where} onChange={(e) => setNw({ ...nw, where: e.target.value })}>
                 <option value="mesa">Mesa → Cocina</option><option value="bar">Mesa → Bar</option><option value="caja">Caja (entrega inmediata)</option>
@@ -75,7 +83,7 @@ export function MenuAdmin({ s, d }) {
             </Field>
             <button disabled={!nw.name || !(parseFloat(nw.price) > 0)} className={btnP} onClick={() => {
               const caja = nw.where === "caja";
-              d({ type: "MENU_ADD", item: { id: "m_" + uid(), name: nw.name, category: nw.category, price: parseFloat(nw.price), channels: [caja ? "caja" : "mesa"], station: nw.where === "mesa" ? "cocina" : nw.where, active: true, recipe: [] } });
+              d({ type: "MENU_ADD", item: { id: "m_" + uid(), name: nw.name, category: nw.category, price: parseFloat(nw.price), channels: [caja ? "caja" : "mesa"], station: nw.where === "mesa" ? "cocina" : nw.where, active: true, recipe: [], barcode: (nw.barcode || "").trim() } });
               setNw(null);
             }}>Crear producto</button>
           </div>

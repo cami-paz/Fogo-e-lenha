@@ -17,6 +17,9 @@ Es una **PWA**: una vez publicada en una dirección https, se instala desde el n
 - **Pedido**: comensales, notas por plato, alerta de **duplicado** ("¿nuevo o recordatorio?") con botón **⚡ Apurar** que avisa a cocina/bar.
 - **Cocina y bar**: lotes por producto, colores por tiempo de espera, notas y avisos de apurar.
 - **Cuenta y pago**: cualquier garzón abre la mesa, ve el total, cobra y termina en **"Pago finalizado"** con comprobante imprimible (80 mm). Propina y dividir cuenta.
+- **Cancelar / cambiar**: en cada mesa, cada producto tiene los botones *Cambiar* y *Cancelar* (con motivo y confirmación), más *Cancelar pedido completo*. Cocina/bar reciben un aviso rojo; lo no iniciado vuelve al inventario; las cancelaciones salen en Reportes.
+- **Juntar mesas**: tocando las mesas en pantalla o acercando el celular al tag NFC de cada una (Chrome en Android).
+- **Código de barras**: cada producto del menú puede tener un código; en Caja (y en Mesa) un lector USB/Bluetooth —que "teclea" el código y envía Enter— agrega el producto al escanear.
 - **Zonas y cocinas**: restaurante, terraza y gelatería; cada zona va a su cocina (restaurante+terraza → Cocina restaurante, gelatería → Cocina gelatería). Se configura en `#/mesas-nfc`.
 - **Buffet por peso**: peso × precio por kilo (con tara); el precio lo edita la administración. El peso se digita (la balanza directa queda para la siguiente etapa).
 - **Panel de propietaria** (`#/propietario`): activa o apaga módulos (p. ej. Inventario) para el administrador. Solo la propietaria lo ve.

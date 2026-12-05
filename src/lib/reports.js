@@ -27,6 +27,12 @@ export function computeReport(s, period) {
       if (l.kind !== "part") { const p = prod[l.name] || (prod[l.name] = { name: l.name, units: 0, rev: 0 }); p.units += l.qty; p.rev += l.price * l.qty; }
     }
   }
+  let cancelN = 0, cancelV = 0, cancelO = 0;
+  for (const o of s.orders) {
+    const cs = (o.cancelled || []).filter((c) => (c.cancelledAt || 0) >= start && c.kind !== "part");
+    cancelN += cs.length; cancelV += cs.reduce((a, c) => a + c.price * c.qty, 0);
+    if (o.status === "cancelled" && (o.cancelledAt || 0) >= start) cancelO++;
+  }
   const exps = s.expenses.filter((e) => new Date(e.date + "T00:00:00").getTime() >= start);
   const expCat = {};
   let expenses = 0;
@@ -50,7 +56,7 @@ export function computeReport(s, period) {
   const gross = sales - cogs;
   return {
     sales, cogs, gross, expenses, net: gross - expenses, tips, orders: paid.length, tables, ticket: paid.length ? sales / paid.length : 0, pending,
-    times, buckets, pay, expCat, paid, exps, top: Object.values(prod).sort((a, b) => b.units - a.units).slice(0, 8),
+    cancels: { n: cancelN, v: cancelV, orders: cancelO }, times, buckets, pay, expCat, paid, exps, top: Object.values(prod).sort((a, b) => b.units - a.units).slice(0, 8),
   };
 }
 

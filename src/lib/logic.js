@@ -12,11 +12,12 @@ export function buildLines(cart, menu, combos, notes = {}) {
     } else {
       const c = combos.find((x) => x.id === id);
       if (!c) continue;
-      lines.push({ id: uid(), kind: "combo", menuId: null, name: c.name, price: c.price, qty, station: null, status: "delivered" });
+      const grp = uid();
+      lines.push({ id: uid(), kind: "combo", grp, menuId: null, name: c.name, price: c.price, qty, station: null, status: "delivered" });
       for (const comp of c.items) {
         const it = menu.find((m) => m.id === comp.menu);
         if (!it) continue;
-        lines.push({ id: uid(), kind: "part", menuId: it.id, name: it.name, price: 0, qty: comp.qty * qty, station: it.station, status: it.station === "caja" ? "delivered" : "queued", combo: c.name, note: notes[key] || "" });
+        lines.push({ id: uid(), kind: "part", menuId: it.id, name: it.name, price: 0, qty: comp.qty * qty, station: it.station, status: it.station === "caja" ? "delivered" : "queued", combo: c.name, grp, note: notes[key] || "" });
       }
     }
   }
@@ -35,6 +36,8 @@ export const usageOf = (lines, menu) => {
 };
 
 export const deduct = (ings, usage) => ings.map((g) => (usage[g.id] ? { ...g, stock: Math.max(0, +(g.stock - usage[g.id]).toFixed(3)) } : g));
+
+export const restock = (ings, usage) => ings.map((g) => (usage[g.id] ? { ...g, stock: +(g.stock + usage[g.id]).toFixed(3) } : g));
 
 export function canAdd(key, cart, s) {
   if (!invOn(s)) return true; // inventario apagado: el stock no bloquea ventas
@@ -63,3 +66,6 @@ export const groupOf = (s, main) => [main, ...Object.keys(s.joins || {}).filter(
 export const orderLabel = (o) => (o.source === "caja" ? `Caja #${o.no}` : o.group && o.group.length > 1 ? `Mesas ${o.group.join("+")}` : `Mesa ${o.table}`);
 
 /* ---------- historial de ejemplo (para que los reportes se vean reales) ---------- */
+
+export const CANCEL_REASONS = ["El cliente cambió de idea", "Error al tomar el pedido", "Producto no disponible", "Demora en la preparación", "Otro"];
+export const cancelledOf = (o) => o.cancelled || [];

@@ -46,6 +46,12 @@ export default function Station({ station }) {
   const prev = useRef(queued);
   useEffect(() => { if (sound && queued > prev.current) beep(); prev.current = queued; }, [queued, sound]);
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("cf-beep", v ? "1" : "0"); } catch (e) { /* ok */ } if (v) beep(); };
+  const [seen, setSeen] = useState([]);
+  const cancels = [];
+  for (const o of s.orders) {
+    if ((o.kitchen || dk) !== kitchen.id) continue;
+    for (const c of o.cancelled || []) if (c.station === station && c.menuId && c.kind !== "combo" && Date.now() - (c.cancelledAt || 0) < 15 * 60000 && !seen.includes(c.id)) cancels.push({ o, c });
+  }
   const total = COLS.reduce((a, c) => a + groupLines(s.orders, station, c.st, kitchen.id, dk).length, 0);
 
   return (
@@ -62,6 +68,20 @@ export default function Station({ station }) {
             <button key={k.id} onClick={() => pickKitchen(k.id)} className={cx("shrink-0 rounded-full px-4 py-2 text-sm font-semibold border", k.id === kitchen.id ? "bg-orange-500 border-orange-500 text-white" : "border-stone-700 text-stone-300")}>
               {k.name}{activeIn(k.id) > 0 && <span className={cx("ml-2 rounded-full px-2 py-0.5 text-xs", k.id === kitchen.id ? "bg-white/25" : "bg-stone-700")}>{activeIn(k.id)}</span>}
             </button>
+          ))}
+        </div>
+      )}
+      {cancels.length > 0 && (
+        <div className="mb-4 flex flex-col gap-2" role="alert">
+          {cancels.map(({ o, c }) => (
+            <div key={c.id} className="rounded-xl border-2 border-red-500 bg-red-950/60 px-4 py-3 flex items-center gap-3">
+              <div className="flex-1">
+                <p className="text-sm font-bold text-red-300 uppercase tracking-wide">Cancelado · {orderLabel(o)}</p>
+                <p className="font-display text-lg font-semibold">{c.qty}× {c.name}</p>
+                <p className="text-xs text-red-200/80">{c.wasStatus === "queued" ? "Aún no iniciado: sáquelo de la lista." : "Ya estaba en preparación o listo."}{c.reason ? ` · ${c.reason}` : ""}</p>
+              </div>
+              <button onClick={() => setSeen((x) => [...x, c.id])} className="rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold px-4 py-2.5">Entendido</button>
+            </div>
           ))}
         </div>
       )}

@@ -1,8 +1,29 @@
 import { uid } from "./format";
 import { guardAdmins } from "./constants";
-import { buildLines, usageOf, deduct, groupOf, kitchenOf, invOn } from "./logic";
+import { buildLines, usageOf, deduct, restock, groupOf, kitchenOf, invOn } from "./logic";
 import { seedState } from "./seed";
 import { applyRows } from "./syncmerge";
+
+// Cancela una línea (o todo un combo) de un pedido abierto. Lo cancelado queda en o.cancelled con motivo.
+function cancelLine(s, orderId, lineId, reason, by) {
+  const o = s.orders.find((x) => x.id === orderId);
+  if (!o || o.status !== "open") return s;
+  const ln = o.lines.find((l) => l.id === lineId);
+  if (!ln) return s;
+  const ids = ln.grp ? o.lines.filter((l) => l.grp === ln.grp) : [ln];
+  const gone = new Set(ids.map((l) => l.id)), now = Date.now();
+  const rest = o.lines.filter((l) => !gone.has(l.id));
+  const moved = ids.map((l) => ({ ...l, cancelledAt: now, reason: reason || "", by: by || "", wasStatus: l.status }));
+  const back = ids.filter((l) => l.status === "queued"); // lo que cocina aún no tocó vuelve al inventario
+  const emptied = rest.length === 0;
+  const upd = { ...o, lines: rest, cancelled: [...(o.cancelled || []), ...moved], ...(emptied ? { status: "cancelled", cancelledAt: now, cancelReason: reason || "", billRequested: false } : {}) };
+  return {
+    ...s,
+    orders: s.orders.map((x) => (x === o ? upd : x)),
+    joins: emptied ? Object.fromEntries(Object.entries(s.joins || {}).filter(([, v]) => v !== o.table)) : s.joins,
+    ingredients: invOn(s) && back.length ? restock(s.ingredients, usageOf(back, s.menu)) : s.ingredients,
+  };
+}
 
 export function reducer(s, a) {
   switch (a.type) {
@@ -48,6 +69,30 @@ export function reducer(s, a) {
     }
     case "LINE_DELIVER":
       return { ...s, orders: s.orders.map((o) => (o.lines.some((l) => l.id === a.lineId) ? { ...o, lines: o.lines.map((l) => (l.id === a.lineId ? { ...l, status: "delivered", deliveredAt: Date.now() } : l)) } : o)) };
+    case "LINE_CANCEL": return cancelLine(s, a.orderId, a.lineId, a.reason, a.by);
+    case "LINE_CHANGE": { // cambia un producto por otro: agrega el nuevo y cancela el anterior
+      const o = s.orders.find((x) => x.id === a.orderId);
+      const old = o && o.status === "open" && o.lines.find((l) => l.id === a.lineId);
+      if (!old || old.kind === "part") return s;
+      const add = buildLines({ [a.key]: old.qty }, s.menu, s.combos);
+      if (!add.length) return s;
+      const ts = Date.now(); add.forEach((l) => (l.at = ts));
+      const s2 = { ...s, orders: s.orders.map((x) => (x === o ? { ...o, lines: [...o.lines, ...add], billRequested: false } : x)), ingredients: invOn(s) ? deduct(s.ingredients, usageOf(add, s.menu)) : s.ingredients };
+      return cancelLine(s2, a.orderId, a.lineId, a.reason || "Cambio de producto", a.by);
+    }
+    case "ORDER_CANCEL": {
+      const o = s.orders.find((x) => x.id === a.orderId);
+      if (!o || o.status !== "open") return s;
+      const now = Date.now();
+      const moved = o.lines.map((l) => ({ ...l, cancelledAt: now, reason: a.reason || "", by: a.by || "", wasStatus: l.status }));
+      const back = o.lines.filter((l) => l.status === "queued");
+      return {
+        ...s,
+        orders: s.orders.map((x) => (x === o ? { ...o, lines: [], cancelled: [...(o.cancelled || []), ...moved], status: "cancelled", cancelledAt: now, cancelReason: a.reason || "", billRequested: false } : x)),
+        joins: Object.fromEntries(Object.entries(s.joins || {}).filter(([, v]) => v !== o.table)),
+        ingredients: invOn(s) && back.length ? restock(s.ingredients, usageOf(back, s.menu)) : s.ingredients,
+      };
+    }
     case "BILL_REQUEST": return { ...s, orders: s.orders.map((o) => (o.id === a.orderId ? { ...o, billRequested: true } : o)) };
     case "PAY": {
       const po = s.orders.find((o) => o.id === a.orderId);

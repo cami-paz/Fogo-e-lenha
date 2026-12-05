@@ -79,6 +79,7 @@ export function Reportes({ s }) {
         <Kpi label="Prep. cocina" value={`${num(r.times.cocina, 1)} min`} sub="envío → listo" />
         <Kpi label="Prep. bar" value={`${num(r.times.bar, 1)} min`} sub="envío → listo" />
         <Kpi label="Listo → entregado" value={`${num(r.times.pickup, 1)} min`} sub="velocidad del garzón" />
+        <Kpi label="Cancelaciones" value={r.cancels.n} sub={`${money(r.cancels.v)} · ${r.cancels.orders} pedidos`} tone={r.cancels.n ? "text-red-600" : undefined} />
         <Kpi label="Rotación de mesa" value={`${num(r.times.rotation, 0)} min`} sub="apertura → pago" />
       </div>
 

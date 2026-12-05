@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { OrderItems } from "../components/Cancel";
+import ScanBox, { hasBarcodes } from "../components/ScanBox";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useToast } from "../ui/Toast";
 import { Confirm, Icon, Modal, PayButtons, Stepper } from "../ui/kit";
 import { ReceiptModal } from "../components/Receipt";
 import { ago, cx, money } from "../lib/format";
+import { nfcSupported, scanTables } from "../lib/nfc";
 import { buildLines, canAdd, groupOf, invOn, mainOf, orderLabel, orderTotal, unitsLeft, zoneOf } from "../lib/logic";
 
 const openOf = (s, t) => s.orders.find((o) => o.source === "mesa" && o.table === t && o.status === "open");
@@ -104,7 +107,31 @@ export function Mesas() {
   const list = items.filter(({ o, main }) => f === "todas" || (f === "libres" ? !o && !main : !!o));
   const counts = { todas: items.length, libres: items.filter((x) => !x.o && !x.main).length, ocupadas: items.filter((x) => x.o).length };
   const toggle = (n) => setSel((x) => (x.includes(n) ? x.filter((y) => y !== n) : [...x, n]));
-  const exit = () => { setJoinMode(false); setSel([]); if (q.get("juntar")) setQ({}, { replace: true }); };
+  const [scanning, setScanning] = useState(false);
+  const ctl = useRef(null);
+  const stopScan = () => { if (ctl.current) ctl.current.abort(); ctl.current = null; setScanning(false); };
+  useEffect(() => () => { if (ctl.current) ctl.current.abort(); }, []);
+  const tablesRef = useRef(s); tablesRef.current = s;
+  const startScan = async () => {
+    try {
+      const c = new AbortController(); ctl.current = c; setScanning(true);
+      await scanTables({
+        signal: c.signal,
+        onTable: (n0) => {
+          const cur = tablesRef.current;
+          if (!cur.tables.includes(n0)) { toast(`Tag de Mesa ${n0}: esa mesa no existe`); return; }
+          const n = mainOf(cur, n0); // si la mesa ya está unida, se usa su principal
+          setSel((x) => (x.includes(n) ? x : [...x, n]));
+          toast(n === n0 ? `Mesa ${n} agregada` : `Mesa ${n0} ya está unida a la ${n}: se agregó la ${n}`);
+        },
+        onUnknown: () => toast("Ese tag no es de una mesa"),
+      });
+    } catch (e) {
+      ctl.current = null; setScanning(false);
+      toast(e && e.name === "NotAllowedError" ? "Permite el NFC para el sitio y vuelve a intentar" : "No se pudo activar el NFC en este celular");
+    }
+  };
+  const exit = () => { stopScan(); setJoinMode(false); setSel([]); if (q.get("juntar")) setQ({}, { replace: true }); };
   // la mesa principal: la que ya es grupo > la que tiene pedido > la menor
   const mainPick = [...sel].sort((a, b) => (groupOf(s, b).length > 1) - (groupOf(s, a).length > 1) || (!!openOf(s, b)) - (!!openOf(s, a)) || a - b)[0];
   const doJoin = () => {
@@ -121,7 +148,12 @@ export function Mesas() {
           : <button onClick={() => setJoinMode(true)} className="text-sm font-semibold rounded-full border border-stone-300 bg-white px-3.5 py-1.5">Juntar mesas</button>}
       </div>
       {joinMode ? (
-        <p className="text-sm text-stone-600 mb-4 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5">Toca las mesas que se juntaron. Tendrán <b>un solo menú, un solo pedido y una sola cuenta</b>.</p>
+        <div className="mb-4 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5">
+          <p className="text-sm text-stone-600">Toca las mesas que se juntaron <b>o acerca el celular al tag NFC de cada mesa</b>. Tendrán <b>un solo menú, un solo pedido y una sola cuenta</b>.</p>
+          {nfcSupported()
+            ? <button onClick={scanning ? stopScan : startScan} aria-pressed={scanning} className={cx("mt-2.5 w-full rounded-xl py-3 text-sm font-bold border-2", scanning ? "bg-sky-600 border-sky-600 text-white" : "bg-white border-sky-400 text-sky-800")}>{scanning ? "Escuchando… acerca el celular al tag (toca para parar)" : "Escanear tags NFC"}</button>
+            : <p className="mt-2 text-xs text-stone-500">Este navegador no lee NFC (hace falta Chrome en un celular Android). Elige las mesas en pantalla.</p>}
+        </div>
       ) : (
         <div className="flex gap-2 mb-4">
           {["todas", "libres", "ocupadas"].map((k) => (
@@ -334,6 +366,8 @@ export function Mesa() {
         </div>
       )}
 
+      {order && <OrderItems s={s} d={d} order={order} by={session.name} label={gLabel} onOrderCancelled={() => nav("/mesas")} />}
+
       <div className={cx("px-4 pt-4 sticky bg-stone-100 pb-2 z-10", top2)}>
         <div className="relative mb-2">
           <Icon n="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -345,6 +379,7 @@ export function Mesa() {
           </div>
         )}
       </div>
+      {hasBarcodes(s) && <div className="px-4 pb-2"><ScanBox s={s} cart={cart} onFound={(m) => tryAdd({ key: "i:" + m.id })} /></div>}
       <div className="px-4 flex flex-col gap-2">
         {rows.length === 0 && <p className="text-center text-sm text-stone-400 py-8">Sin resultados.</p>}
         {rows.map((x) => {
